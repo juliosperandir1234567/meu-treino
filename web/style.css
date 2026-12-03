@@ -387,6 +387,9 @@ body.digitando .rodape, body.digitando nav.nav { display: none; }
 .ex-ok { width: 26px; height: 26px; border-radius: 50%; background: #16A34A; color: #fff; display: grid; place-items: center; flex: none; }
 .ex-mais { width: 36px; height: 36px; border: 0; background: none; color: var(--fraco); font-size: 20px; }
 .ex-desc { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ac); }
+.ex-nota { display: flex; align-items: flex-start; gap: 6px; width: 100%; text-align: left; border: 1px dashed var(--borda); background: none; border-radius: 10px; padding: 6px 10px; font-size: 13px; color: var(--txt); }
+.ex-nota svg { flex: none; margin-top: 2px; color: var(--ac); }
+.ex-nota span { white-space: pre-wrap; word-break: break-word; }
 .treino-lista .serie { grid-template-columns: 34px 1fr 70px 60px 44px; min-height: 48px; padding: 4px; }
 .treino-lista .serie .num-s { text-align: center; color: var(--mudo); }
 .treino-lista .serie .ant { font-size: 13px; color: var(--fraco); text-align: center; }

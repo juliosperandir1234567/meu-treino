@@ -193,7 +193,7 @@ function cartaoExercicio(ex, i, t) {
       ${completo ? `<span class="ex-ok">${ico("check", 16, 'stroke-width="3"')}</span>` : ""}
       <button class="ico ex-mais" data-acao="exMais" data-ex="${i}" aria-label="Mais opções">⋯</button>
     </div>
-    ${ex.obs ? `<span class="peq ac">${h(ex.obs)}</span>` : ""}
+    ${blocoNota(ex, i)}
     <span class="ex-desc">${ico("relogio", 14)} Descanso: ${mmss(ex.descanso_seg)} · ${ex.series} × ${h(ex.reps)}${ex.carga_prevista ? " · ficha " + kg(ex.carga_prevista) : ""}</span>
     ${avisos}
     <div class="series"><div class="serie cab"><span>Série</span><span>Anterior</span><span>Kg</span><span>Reps</span><span>✓</span></div>${linhas.join("")}</div>
@@ -216,7 +216,9 @@ function cartaoCardio(ex, i) {
   return `<div class="ex-bloco cardio ${ex.extra ? "extra" : ""} ${f ? "completo" : ""}" id="ex-${i}">
     <div class="ex-cab"><span class="ex-foto cardio-ic">${iconeCardio(ex.nome)}</span>
       <div class="ex-tit"><b>${h(ex.nome)}</b><span>Cardio</span></div>
-      ${ex.extra ? `<span class="selo-extra">ADICIONADO HOJE</span>` : ""}</div>
+      ${ex.extra ? `<span class="selo-extra">ADICIONADO HOJE</span>` : ""}
+      <button class="ico ex-mais" data-acao="exMais" data-ex="${i}" aria-label="Mais opções">⋯</button></div>
+    ${blocoNota(ex, i)}
     <div class="cardio-campos ${f ? "feito" : ""}">
       <label><span>TEMPO (min)</span><input id="cd-t-${i}" type="number" inputmode="numeric" value="${h(vT)}" ${f ? "disabled" : `data-muda="rascunho" data-k="${k}-t"`}></label>
       <label><span>${ehEscada(ex.nome) ? "ANDARES" : "DISTÂNCIA (km)"}</span><input id="cd-d-${i}" type="number" inputmode="decimal" step="0.1" value="${h(vD)}" ${f ? "disabled" : `data-muda="rascunho" data-k="${k}-d"`}></label>
@@ -334,9 +336,73 @@ function desenharTreino(rolar = false) {
   rolar ? render(html) : renderSemRolar(html);
   preencherMidia();
 }
-// "⋯" do exercício: como fazer, aparelho, músculo e histórico de carga
+// ---------- anotação de cada exercício (fica guardada no exercício, aparece em todo treino) ----------
+function blocoNota(ex, i) {
+  if (!ex.obs) return "";
+  return `<button class="ex-nota" data-acao="editarNota" data-ex="${i}" aria-label="Editar anotação">${ico("info", 14)}<span>${h(ex.obs)}</span></button>`;
+}
+function campoNota(ex, i) {
+  return `<div class="cartao col" style="gap:8px"><b>Anotações</b>
+    <textarea id="notaEx" class="inp" maxlength="500" placeholder="Ex.: banco na posição 4, pegada fechada, senti o ombro na última série">${h(ex.obs || "")}</textarea>
+    <button class="btn pri blk" data-acao="salvarNota" data-ex="${i}">Salvar anotação</button></div>`;
+}
+acoes.editarNota = (el) => {
+  const i = Number(el.dataset.ex); const ex = D.exs[i];
+  const corpo = abrirFolha(`<div class="entre"><h2>${h(ex.nome)}</h2><button class="ico" data-acao="fecharFolha" aria-label="Fechar">✕</button></div>${campoNota(ex, i)}`, "Anotações");
+  setTimeout(() => corpo.querySelector("#notaEx")?.focus(), 80);
+};
+acoes.salvarNota = (el) => {
+  const t = treinoAtivo(); const i = Number(el.dataset.ex); const ex = D.exs[i];
+  const texto = String(document.getElementById("notaEx")?.value || "").trim().slice(0, 500);
+  ex.obs = texto;
+  // exercício só deste treino: guarda no celular; exercício da ficha: grava no servidor
+  if (extraSemFicha(ex.id)) {
+    t.extras = (t.extras || []).map((x) => (x.id === ex.id ? { ...x, obs: texto } : x)); salvarTreinoAtivo(t);
+  } else {
+    enfileirar({ tipo: "upd", tab: "exercicios", id: ex.id, dados: { obs: texto } });
+    if (t.extras?.some((x) => x.id === ex.id)) { t.extras = t.extras.map((x) => (x.id === ex.id ? { ...x, obs: texto } : x)); salvarTreinoAtivo(t); }
+    const g = guardado(t.fichaId);
+    if (g?.exs) { g.exs = g.exs.map((x) => (x.id === ex.id ? { ...x, obs: texto } : x)); guardar(t.fichaId, g); }
+  }
+  fecharFolha(); desenharTreino();
+  toast(texto ? "Anotação salva" : "Anotação apagada");
+};
+
+// ---------- apagar exercício adicionado manualmente ----------
+acoes.apagarExtra = (el) => {
+  const t = treinoAtivo(); const i = Number(el.dataset.ex); const ex = D.exs[i];
+  if (!ex?.extra) return;
+  const feitas = D.feitas.filter((x) => x.exercicio_id === ex.id);
+  const naFicha = !extraSemFicha(ex.id);
+  const msg = `Apagar "${ex.nome}" deste treino?` +
+    (feitas.length ? `\n\n${feitas.length === 1 ? "A série marcada também será apagada." : `As ${feitas.length} séries marcadas também serão apagadas.`}` : "") +
+    (naFicha ? "\n\nEle também sai da ficha." : "");
+  if (!confirm(msg)) return;
+  // primeiro as séries, depois o exercício (a fila envia em ordem)
+  feitas.forEach((x) => enfileirar({ tipo: "del", tab: "series_feitas", id: x.id }));
+  if (naFicha) enfileirar({ tipo: "del", tab: "exercicios", id: ex.id });
+  D.feitas = D.feitas.filter((x) => x.exercicio_id !== ex.id);
+  D.exs.splice(i, 1);
+  D.avisos = D.avisos.filter((a) => a.exId !== ex.id);
+  t.feitas = D.feitas;
+  t.extras = (t.extras || []).filter((x) => x.id !== ex.id);
+  if (t.descansoEx === ex.id) { t.descansoAte = null; t.descansoEx = null; }
+  if (t.idx >= D.exs.length) t.idx = Math.max(0, D.exs.length - 1);
+  if (naFicha) { const g = guardado(t.fichaId); if (g?.exs) { g.exs = g.exs.filter((x) => x.id !== ex.id); guardar(t.fichaId, g); } }
+  salvarTreinoAtivo(t);
+  fecharFolha(); desenharTreino();
+  toast("Exercício apagado");
+};
+
+// "⋯" do exercício: como fazer, aparelho, músculo, histórico de carga, anotações e apagar (se foi adicionado à mão)
+const botaoApagarExtra = (ex, i) => ex.extra
+  ? `<button class="btn perigo blk" data-acao="apagarExtra" data-ex="${i}">${ico("lixo", 16)} Apagar exercício</button>` : "";
 acoes.exMais = (el) => {
   const t = treinoAtivo(); const i = Number(el.dataset.ex); const ex = D.exs[i];
+  if (ex.tipo === "cardio") {
+    return abrirFolha(`<div class="entre"><h2>${h(ex.nome)}</h2><button class="ico" data-acao="fecharFolha" aria-label="Fechar">✕</button></div>
+      ${campoNota(ex, i)}${botaoApagarExtra(ex, i)}`, ex.nome);
+  }
   const opcao = t.opcoes[ex.id] || 1;
   const eq = D.eqs.find((e) => e.exercicio_id === ex.id && e.opcao === opcao);
   const fotoEq = eq?.foto_path ? D.urls?.[eq.foto_path] : null;
@@ -353,11 +419,14 @@ acoes.exMais = (el) => {
     <div class="ex-img-folha">${fotoEq ? `<img src="${h(fotoEq)}" alt="Foto do aparelho">` : exImg(ex.nome, "grande")}</div>
     <div class="grade2">
       <button class="btn" data-acao="comoFazer" data-nome="${h(ex.nome)}">${ico("play", 16)} Como fazer</button>
-      <a class="btn" href="#/equip/${ex.id}">${ico("imagem", 16)} ${eq?.nome ? h(eq.nome.slice(0, 14)) : "Aparelho"}</a></div>
+      ${extraSemFicha(ex.id) ? `<a class="btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.nome + " execução correta academia")}" target="_blank" rel="noopener">${ico("play", 16)} Vídeos</a>`
+        : `<a class="btn" href="#/equip/${ex.id}">${ico("imagem", 16)} ${eq?.nome ? h(eq.nome.slice(0, 14)) : "Aparelho"}</a>`}</div>
     ${ms.length ? `<div class="musc-ex">${corpoSvg(Object.fromEntries(ms.map((m) => [m.grupo, 1])))}<div class="col" style="gap:6px"><span class="rot">Músculo trabalhado</span>
       <div class="linha" style="gap:6px;flex-wrap:wrap">${[...new Set(ms.map((m) => m.nome))].map((m) => `<span class="chip ac">${h(m)}</span>`).join("")}</div></div></div>` : ""}
     ${pts.length >= 2 ? `<div class="cartao"><div class="entre"><b>Histórico de carga</b><span class="mini mudo">maior carga por treino</span></div>
-      ${grafico(pts.map((x) => x.c), pts.map((x) => new Date(x.d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })))}</div>` : ""}`, ex.nome);
+      ${grafico(pts.map((x) => x.c), pts.map((x) => new Date(x.d).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })))}</div>` : ""}
+    ${campoNota(ex, i)}
+    ${botaoApagarExtra(ex, i)}`, ex.nome);
 };
 
 // lista de todos os exercícios para pular para qualquer um
