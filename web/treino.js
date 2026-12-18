@@ -318,7 +318,7 @@ function ligarSugestoes() {
     const partes = qn.split(" ");
     const achados = lista.filter((x) => partes.every((p) => x.k.includes(p)))
       .sort((a, b) => (b.meu - a.meu) || (b.k.startsWith(qn) - a.k.startsWith(qn)) || a.k.length - b.k.length).slice(0, 8);
-    box.innerHTML = achados.map((x) => `<button type="button" class="sug" role="option" data-acao="addSug" data-nome="${h(x.nome)}">
+    box.innerHTML = achados.map((x) => `<button type="button" class="sug-ex" role="option" data-acao="addSug" data-nome="${h(x.nome)}">
       ${exImg(x.nome, "sug-img")}<span class="col" style="gap:1px;min-width:0"><b>${h(x.nome)}</b><span class="mini mudo">${x.meu ? "Você já fez · usa a sua carga" : h(grupoDe(x.nome) === "Outros" ? "" : grupoDe(x.nome))}</span></span></button>`).join("")
       || `<span class="mini mudo">Nenhum exercício com esse nome. Pode adicionar assim mesmo.</span>`;
     clearTimeout(t);
@@ -331,7 +331,7 @@ acoes.addSug = (el) => {
   const inp = document.getElementById("addNome"); if (!inp) return;
   inp.value = el.dataset.nome;
   const box = document.getElementById("addSugs");
-  if (box) box.innerHTML = `<div class="sug at">${exImg(el.dataset.nome, "sug-img")}<span class="col" style="gap:1px"><b>${h(el.dataset.nome)}</b><span class="mini mudo">Escolhido</span></span></div>`;
+  if (box) box.innerHTML = `<div class="sug-ex at">${exImg(el.dataset.nome, "sug-img")}<span class="col" style="gap:1px"><b>${h(el.dataset.nome)}</b><span class="mini mudo">Escolhido</span></span></div>`;
   carregarMidia([el.dataset.nome]).then(() => box && preencherMidia(box)).catch(() => {});
 };
 acoes.addExercicio = () => folhaAdicionar();
@@ -688,13 +688,23 @@ async function finalizar() {
 // ---------- OPÇÕES DE EQUIPAMENTO ----------
 let selEquip = {};
 export async function telaEquipamento(exId) {
-  const ex = q(await sb.from("exercicios").select("*").eq("id", exId).single());
-  const eqs = q(await sb.from("equipamentos").select("*").eq("exercicio_id", exId));
-  const hist = q(await sb.from("series_feitas").select("equipamento_opcao, carga, feita_em").eq("exercicio_id", exId).order("feita_em", { ascending: false }).limit(200));
   const t = treinoAtivo();
-  const emTreino = t && D && D.exs.some((e) => e.id === exId);
+  const emTreino = !!(t && D && D.exs.some((e) => e.id === exId));
+  // durante o treino usa o que já está carregado (abre na hora e funciona sem internet)
+  let ex, eqs, hist, urls = {};
+  if (emTreino) {
+    ex = D.exs.find((e) => e.id === exId);
+    eqs = D.eqs.filter((e) => e.exercicio_id === exId);
+    hist = D.hist.filter((x) => x.exercicio_id === exId);
+    try { urls = { ...(D.urls || {}), ...(await fotoUrls(eqs.map((e) => e.foto_path).filter((p) => p && !D.urls?.[p]))) }; } catch { urls = D.urls || {}; }
+  } else {
+    ex = q(await sb.from("exercicios").select("*").eq("id", exId).single());
+    eqs = q(await sb.from("equipamentos").select("*").eq("exercicio_id", exId));
+    hist = q(await sb.from("series_feitas").select("equipamento_opcao, carga, feita_em").eq("exercicio_id", exId).order("feita_em", { ascending: false }).limit(200));
+    urls = await fotoUrls(eqs.map((e) => e.foto_path));
+  }
   const sel = selEquip[exId] || (emTreino ? t.opcoes[exId] : null) || 1;
-  const urls = await fotoUrls(eqs.map((e) => e.foto_path));
+  carregarMidia([ex.nome]).then((novo) => { if (novo) preencherMidia(); }).catch(() => {});
   const op = (n) => eqs.find((e) => e.opcao === n);
   const ultCarga = (n) => hist.find((x) => x.equipamento_opcao === n)?.carga ?? null;
   const at = op(sel);
@@ -702,8 +712,10 @@ export async function telaEquipamento(exId) {
 
   render(`<section class="tela">
     <div class="topo">${botaoVoltar(voltar)}<div class="tit"><h2>${h(ex.nome)}</h2><span class="mini mudo">${ex.series} × ${h(ex.reps)} · escolha o equipamento</span></div></div>
-    <div class="foto-g">${at?.foto_path && urls[at.foto_path] ? `<img src="${urls[at.foto_path]}" alt="Foto do equipamento, opção ${sel}">` : `${ico("camera", 44)}<span class="peq">Sem foto ainda</span>`}
-      <span class="chip cheio">Opção ${sel}</span></div>
+    ${at?.foto_path && urls[at.foto_path]
+      ? `<div class="foto-g" data-acao="verImagem" data-src="${h(urls[at.foto_path])}" role="button" aria-label="Ver foto inteira"><img src="${urls[at.foto_path]}" alt="Foto do equipamento, opção ${sel}"><span class="chip cheio">Opção ${sel}</span></div>`
+      : `<div class="ex-img-folha" data-acao="verImagem" data-nome="${h(ex.nome)}" role="button" aria-label="Ver imagem inteira">${exImg(ex.nome, "grande")}<span class="lupa">Toque para ampliar</span></div>
+        <span class="mini mudo" style="margin-top:-8px">Imagem de exemplo do movimento. Tire uma foto do aparelho da sua academia para a opção ${sel}.</span>`}
     <div class="grade2"><button class="btn" data-acao="fotoEquip" data-ex="${exId}" data-op="${sel}" data-cam="1">${ico("camera", 18)} Tirar foto</button>
       <button class="btn" data-acao="fotoEquip" data-ex="${exId}" data-op="${sel}">${ico("imagem", 18)} Da galeria</button></div>
     <div class="cartao"><div class="entre"><span class="rot">Opção ${sel}</span><span class="peq">Última carga: <b class="ac">${kg(ultCarga(sel))}</b></span></div>
