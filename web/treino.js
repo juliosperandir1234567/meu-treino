@@ -571,8 +571,16 @@ acoes.cancelarTreino = () => {
   salvarTreinoAtivo(null); D = null;
   toast("Treino cancelado"); ir("#/hoje");
 };
+let finalizando = false;
 acoes.finalizar = async () => {
+  if (finalizando) return;          // toque duplo no botão
+  finalizando = true;
+  try { await finalizar(); } catch (e) { console.error(e); toast("Não deu para finalizar agora. Tente de novo."); } finally { finalizando = false; }
+};
+async function finalizar() {
   const t = treinoAtivo();
+  if (!t) return ir("#/hoje");      // já tinha sido finalizado
+  if (!D || D.sessaoId !== t.sessaoId) await carregar(t);
   if (!D.feitas.length) {
     if (!confirm("Nenhuma série marcada. Descartar este treino?")) return;
     enfileirar({ tipo: "del", tab: "sessoes", id: t.sessaoId });
@@ -590,7 +598,7 @@ acoes.finalizar = async () => {
     return ir("#/hoje");
   }
   ir(`#/fim/${t.sessaoId}`);
-};
+}
 
 // ---------- OPÇÕES DE EQUIPAMENTO ----------
 let selEquip = {};

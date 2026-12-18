@@ -230,8 +230,9 @@ export function nav(atual) {
 // ---------- grupos musculares (para o resumo da semana) ----------
 const GRUPOS = [
   ["Ombro", ["pec deck inverso", "voador inverso", "peck deck inverso", "desenvolvimento", "elevacao lateral", "elevacao frontal", "ombro", "crucifixo inverso", "face pull", "remada alta", "arnold"]],
-  ["Braço", ["rosca", "triceps", "biceps", "testa", "frances", "coice", "martelo", "scott", "mergulho"]],
+  ["Braço", ["rosca", "triceps", "biceps", "testa", "frances", "martelo", "scott", "mergulho"]],
   ["Costas", ["puxada", "remada", "pulldown", "pull down", "barra fixa", "pullover", "serrote", "lombar", "graviton"]],
+  ["Pernas", ["flexao plantar", "coice", "kickback", "quadril", "4 apoios", "quatro apoios", "hip thrust", "abducao", "aducao"]],
   ["Peito", ["pec deck", "supino", "crucifixo", "voador", "peck", "crossover", "cross over", "flexao", "peitoral", "chest"]],
   ["Pernas", ["agachamento", "leg", "extensora", "flexora", "adutora", "abdutora", "stiff", "panturrilha", "gluteo", "glute", "hack", "afundo", "bulgaro", "terra", "elevacao pelvica", "sumo", "passada"]],
   ["Abdômen", ["abdominal", "prancha", "abdomen", "infra", "obliquo", "crunch"]],
