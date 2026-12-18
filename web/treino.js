@@ -6,6 +6,7 @@ import {
 } from "./util.js";
 import { exImg, carregarMidia, preencherMidia, musculosDe, fotosDe } from "./midia.js";
 import { idNovo, enfileirar, enviar, pendentes, aoMudarFila } from "./fila.js";
+import { CATALOGO } from "./catalogo.js";
 
 let D = null; // dados do treino carregados
 
@@ -284,7 +285,8 @@ function folhaAdicionar() {
     ${addTipo === "Outro" ? `<label class="campo">Nome<input id="addNome" class="inp" placeholder="Ex.: Remo, Pular corda"></label>` : ""}
     <div class="grade2"><label class="campo">Tempo (min)<input id="addTempo" class="inp" type="number" inputmode="numeric" placeholder="20"></label>
       <label class="campo">${ehEscada(addTipo) ? "Andares" : "Distância (km)"}<input id="addDist" class="inp" type="number" inputmode="decimal" step="0.1" placeholder="${ehEscada(addTipo) ? "40" : "5"}"></label></div>` : `
-    <label class="campo">Nome do exercício<input id="addNome" class="inp" placeholder="Ex.: Abdominal na máquina"></label>
+    <label class="campo">Nome do exercício<input id="addNome" class="inp" placeholder="Comece a digitar. Ex.: crucifixo" autocomplete="off" autocapitalize="sentences"></label>
+    <div id="addSugs" class="sugs" role="listbox" aria-label="Sugestões de exercícios"></div>
     <div class="grade2"><label class="campo">Séries<input id="addSeries" class="inp" type="number" inputmode="numeric" value="3"></label>
       <label class="campo">Repetições<input id="addReps" class="inp" value="12"></label></div>`;
   abrirFolha(`<div class="entre"><h2>Adicionar exercício</h2><button class="ico" data-acao="fecharFolha" aria-label="Fechar">✕</button></div>
@@ -292,7 +294,46 @@ function folhaAdicionar() {
     ${corpo}
     <label class="add-chk"><input id="addGuardar" type="checkbox"> Guardar na ficha para os próximos treinos</label>
     <button class="btn pri blk grande" data-acao="addConfirmar">Adicionar ao treino</button>`, "Adicionar exercício");
+  if (addAba === "forca") ligarSugestoes();
 }
+// Sugestões enquanto digita: primeiro os exercícios que a pessoa já fez (mantêm o histórico de carga),
+// depois a lista de academia. Cada um com a imagem do movimento.
+function nomesConhecidos() {
+  const meus = [...(D?.exs || []).map((e) => e.nome), ...(D?.hist || []).map((x) => x.exercicio_nome)];
+  const vistos = new Set(), out = [];
+  for (const [n, meu] of [...meus.map((n) => [n, true]), ...CATALOGO.map((n) => [n, false])]) {
+    const k = normal(n || ""); if (!k || vistos.has(k)) continue;
+    vistos.add(k); out.push({ nome: n.trim(), k, meu });
+  }
+  return out;
+}
+function ligarSugestoes() {
+  const inp = document.getElementById("addNome"), box = document.getElementById("addSugs");
+  if (!inp || !box) return;
+  const lista = nomesConhecidos();
+  let t = null;
+  const mostrar = () => {
+    const qn = normal(inp.value);
+    if (qn.length < 2) { box.innerHTML = ""; return; }
+    const partes = qn.split(" ");
+    const achados = lista.filter((x) => partes.every((p) => x.k.includes(p)))
+      .sort((a, b) => (b.meu - a.meu) || (b.k.startsWith(qn) - a.k.startsWith(qn)) || a.k.length - b.k.length).slice(0, 8);
+    box.innerHTML = achados.map((x) => `<button type="button" class="sug" role="option" data-acao="addSug" data-nome="${h(x.nome)}">
+      ${exImg(x.nome, "sug-img")}<span class="col" style="gap:1px;min-width:0"><b>${h(x.nome)}</b><span class="mini mudo">${x.meu ? "Você já fez · usa a sua carga" : h(grupoDe(x.nome) === "Outros" ? "" : grupoDe(x.nome))}</span></span></button>`).join("")
+      || `<span class="mini mudo">Nenhum exercício com esse nome. Pode adicionar assim mesmo.</span>`;
+    clearTimeout(t);
+    t = setTimeout(() => carregarMidia(achados.map((x) => x.nome)).then(() => preencherMidia(box)).catch(() => {}), 250);
+  };
+  inp.addEventListener("input", mostrar);
+  if (inp.value) mostrar();
+}
+acoes.addSug = (el) => {
+  const inp = document.getElementById("addNome"); if (!inp) return;
+  inp.value = el.dataset.nome;
+  const box = document.getElementById("addSugs");
+  if (box) box.innerHTML = `<div class="sug at">${exImg(el.dataset.nome, "sug-img")}<span class="col" style="gap:1px"><b>${h(el.dataset.nome)}</b><span class="mini mudo">Escolhido</span></span></div>`;
+  carregarMidia([el.dataset.nome]).then(() => box && preencherMidia(box)).catch(() => {});
+};
 acoes.addExercicio = () => folhaAdicionar();
 acoes.addAba = (el) => { addAba = el.dataset.a; folhaAdicionar(); };
 acoes.addTipo = (el) => { addTipo = el.dataset.t; folhaAdicionar(); };
