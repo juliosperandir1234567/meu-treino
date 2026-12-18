@@ -528,3 +528,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--ac); font: i
 .sug b { font-weight: 600; }
 .ex-img.sug-img { width: 52px; height: 52px; flex: none; border-radius: 10px; }
 .ex-img.sug-img img { object-fit: contain; background: #fff; }
+
+/* nada dentro da janela de baixo é espremido (a imagem do exercício sumia quando o conteúdo era maior que a tela) */
+.folha-corpo > * { flex-shrink: 0; }
