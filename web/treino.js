@@ -4,7 +4,7 @@ import {
   metaReps, ico, botaoVoltar, treinoAtivo, salvarTreinoAtivo, fotoUrl, fotoUrls, reduzir, enviarFoto, escolherFoto,
   carregarImagem, grupoDe, corpoSvg, normal, bip, destravarAudio, manterTelaLigada, comemorar, abrirFolha, fecharFolha, grafico,
 } from "./util.js";
-import { exImg, carregarMidia, preencherMidia, musculosDe } from "./midia.js";
+import { exImg, carregarMidia, preencherMidia, musculosDe, fotosDe } from "./midia.js";
 import { idNovo, enfileirar, enviar, pendentes, aoMudarFila } from "./fila.js";
 
 let D = null; // dados do treino carregados
@@ -252,9 +252,21 @@ acoes.feitoCardio = (el) => {
   desenharTreino();
 };
 // janela "Adicionar exercício"
-let addAba = "cardio", addTipo = "Bicicleta";
+let addAba = "cardio", addTipo = "Bicicleta", addAbd = "Abdominal supra";
+// opções prontas de abdominal: [nome, séries, repetições]
+const ABDOMINAIS = [
+  ["Abdominal supra", 3, "15"], ["Abdominal infra", 3, "15"], ["Abdominal oblíquo", 3, "15"],
+  ["Prancha", 3, "30 s"], ["Prancha lateral", 3, "30 s"], ["Abdominal na máquina", 3, "15"],
+  ["Abdominal remador", 3, "15"], ["Abdominal bicicleta", 3, "20"], ["Elevação de pernas", 3, "12"],
+  ["Abdominal na polia", 3, "15"], ["Abdominal na bola", 3, "15"], ["Outro", 3, "15"],
+];
 function folhaAdicionar() {
-  const corpo = addAba === "cardio" ? `
+  const abd = ABDOMINAIS.find(([n]) => n === addAbd) || ABDOMINAIS[0];
+  const corpo = addAba === "abd" ? `
+    <div class="add-tipos">${ABDOMINAIS.map(([n]) => `<button class="add-tipo ${addAbd === n ? "at" : ""}" data-acao="addAbd" data-t="${n}">${n}</button>`).join("")}</div>
+    ${addAbd === "Outro" ? `<label class="campo">Nome<input id="addNome" class="inp" placeholder="Ex.: Abdominal declinado"></label>` : ""}
+    <div class="grade2"><label class="campo">Séries<input id="addSeries" class="inp" type="number" inputmode="numeric" value="${abd[1]}"></label>
+      <label class="campo">Repetições<input id="addReps" class="inp" value="${abd[2]}"></label></div>` : addAba === "cardio" ? `
     <div class="add-tipos">${CARDIOS.map(([n, e]) => `<button class="add-tipo ${addTipo === n ? "at" : ""}" data-acao="addTipo" data-t="${n}"><i>${iconeCardio(n) === ESCADA_SVG ? ESCADA_SVG : e}</i>${n}</button>`).join("")}</div>
     ${addTipo === "Outro" ? `<label class="campo">Nome<input id="addNome" class="inp" placeholder="Ex.: Remo, Pular corda"></label>` : ""}
     <div class="grade2"><label class="campo">Tempo (min)<input id="addTempo" class="inp" type="number" inputmode="numeric" placeholder="20"></label>
@@ -263,7 +275,7 @@ function folhaAdicionar() {
     <div class="grade2"><label class="campo">Séries<input id="addSeries" class="inp" type="number" inputmode="numeric" value="3"></label>
       <label class="campo">Repetições<input id="addReps" class="inp" value="12"></label></div>`;
   abrirFolha(`<div class="entre"><h2>Adicionar exercício</h2><button class="ico" data-acao="fecharFolha" aria-label="Fechar">✕</button></div>
-    <div class="seg-evo add-seg"><a href="#" class="${addAba === "forca" ? "at" : ""}" data-acao="addAba" data-a="forca">Musculação</a><a href="#" class="${addAba === "cardio" ? "at" : ""}" data-acao="addAba" data-a="cardio">Cardio</a></div>
+    <div class="seg-evo add-seg"><a href="#" class="${addAba === "forca" ? "at" : ""}" data-acao="addAba" data-a="forca">Musculação</a><a href="#" class="${addAba === "abd" ? "at" : ""}" data-acao="addAba" data-a="abd">Abdominal</a><a href="#" class="${addAba === "cardio" ? "at" : ""}" data-acao="addAba" data-a="cardio">Cardio</a></div>
     ${corpo}
     <label class="add-chk"><input id="addGuardar" type="checkbox"> Guardar na ficha para os próximos treinos</label>
     <button class="btn pri blk grande" data-acao="addConfirmar">Adicionar ao treino</button>`, "Adicionar exercício");
@@ -271,11 +283,13 @@ function folhaAdicionar() {
 acoes.addExercicio = () => folhaAdicionar();
 acoes.addAba = (el) => { addAba = el.dataset.a; folhaAdicionar(); };
 acoes.addTipo = (el) => { addTipo = el.dataset.t; folhaAdicionar(); };
+acoes.addAbd = (el) => { addAbd = el.dataset.t; folhaAdicionar(); };
 acoes.addConfirmar = () => {
   const t = treinoAtivo();
   const cardio = addAba === "cardio";
   const nomeDigitado = (document.getElementById("addNome")?.value || "").trim();
-  const nome = cardio ? (addTipo === "Outro" ? nomeDigitado : addTipo) : nomeDigitado;
+  const nome = cardio ? (addTipo === "Outro" ? nomeDigitado : addTipo)
+    : addAba === "abd" ? (addAbd === "Outro" ? nomeDigitado : addAbd) : nomeDigitado;
   if (!nome) return toast("Escreva o nome do exercício");
   const guardar = document.getElementById("addGuardar")?.checked;
   const ex = {
@@ -369,18 +383,21 @@ acoes.salvarNota = (el) => {
 };
 
 // ---------- apagar exercício adicionado manualmente ----------
+// (também vale para exercício da ficha: sai da ficha e dos próximos treinos; o histórico de cargas continua)
 acoes.apagarExtra = (el) => {
   const t = treinoAtivo(); const i = Number(el.dataset.ex); const ex = D.exs[i];
-  if (!ex?.extra) return;
+  if (!ex) return;
   const feitas = D.feitas.filter((x) => x.exercicio_id === ex.id);
   const naFicha = !extraSemFicha(ex.id);
   const msg = `Apagar "${ex.nome}" deste treino?` +
-    (feitas.length ? `\n\n${feitas.length === 1 ? "A série marcada também será apagada." : `As ${feitas.length} séries marcadas também serão apagadas.`}` : "") +
-    (naFicha ? "\n\nEle também sai da ficha." : "");
+    (feitas.length ? `\n\n${feitas.length === 1 ? "A série marcada hoje também será apagada." : `As ${feitas.length} séries marcadas hoje também serão apagadas.`}` : "") +
+    (naFicha ? "\n\nEle também sai da ficha e não aparece mais nos próximos treinos." + (ex.extra ? "" : " O histórico de cargas dos treinos anteriores continua salvo.") : "");
   if (!confirm(msg)) return;
   // primeiro as séries, depois o exercício (a fila envia em ordem)
   feitas.forEach((x) => enfileirar({ tipo: "del", tab: "series_feitas", id: x.id }));
-  if (naFicha) enfileirar({ tipo: "del", tab: "exercicios", id: ex.id });
+  // da ficha: só desativa (como na tela da ficha), para não perder o histórico de cargas
+  if (naFicha && !ex.extra) enfileirar({ tipo: "upd", tab: "exercicios", id: ex.id, dados: { ativo: false } });
+  else if (naFicha) enfileirar({ tipo: "del", tab: "exercicios", id: ex.id });
   D.feitas = D.feitas.filter((x) => x.exercicio_id !== ex.id);
   D.exs.splice(i, 1);
   D.avisos = D.avisos.filter((a) => a.exId !== ex.id);
@@ -395,8 +412,8 @@ acoes.apagarExtra = (el) => {
 };
 
 // "⋯" do exercício: como fazer, aparelho, músculo, histórico de carga, anotações e apagar (se foi adicionado à mão)
-const botaoApagarExtra = (ex, i) => ex.extra
-  ? `<button class="btn perigo blk" data-acao="apagarExtra" data-ex="${i}">${ico("lixo", 16)} Apagar exercício</button>` : "";
+const botaoApagarExtra = (ex, i) =>
+  `<button class="btn perigo blk" data-acao="apagarExtra" data-ex="${i}">${ico("lixo", 16)} Apagar exercício</button>`;
 acoes.exMais = (el) => {
   const t = treinoAtivo(); const i = Number(el.dataset.ex); const ex = D.exs[i];
   if (ex.tipo === "cardio") {
@@ -416,7 +433,7 @@ acoes.exMais = (el) => {
   const maxHoje = Math.max(0, ...D.feitas.filter((x) => x.exercicio_id === ex.id).map((x) => Number(x.carga) || 0));
   if (maxHoje) pts.push({ c: maxHoje, d: new Date().toISOString() });
   abrirFolha(`<div class="entre"><h2>${h(ex.nome)}</h2><button class="ico" data-acao="fecharFolha" aria-label="Fechar">✕</button></div>
-    <div class="ex-img-folha">${fotoEq ? `<img src="${h(fotoEq)}" alt="Foto do aparelho">` : exImg(ex.nome, "grande")}</div>
+    <div class="ex-img-folha" data-acao="verImagem" data-nome="${h(ex.nome)}" ${fotoEq ? `data-src="${h(fotoEq)}"` : ""} role="button" aria-label="Ver imagem inteira">${fotoEq ? `<img src="${h(fotoEq)}" alt="Foto do aparelho">` : exImg(ex.nome, "grande")}<span class="lupa">Toque para ampliar</span></div>
     <div class="grade2">
       <button class="btn" data-acao="comoFazer" data-nome="${h(ex.nome)}">${ico("play", 16)} Como fazer</button>
       ${extraSemFicha(ex.id) ? `<a class="btn" href="https://www.youtube.com/results?search_query=${encodeURIComponent(ex.nome + " execução correta academia")}" target="_blank" rel="noopener">${ico("play", 16)} Vídeos</a>`
@@ -453,10 +470,24 @@ acoes.verFoto = (el) => {
 };
 // como fazer: explicação por IA (guardada para todos) + vídeos reais no YouTube
 const dicasCache = {};
+// imagem do exercício em tela cheia (inteira, sem cortar); toque em qualquer lugar fecha
+acoes.verImagem = (el) => {
+  const fotos = el.dataset.src ? [el.dataset.src] : fotosDe(el.dataset.nome || "");
+  if (!fotos.length) return;
+  document.querySelector(".visor")?.remove();
+  const v = document.createElement("div");
+  v.className = "visor"; v.setAttribute("role", "dialog"); v.setAttribute("aria-label", "Imagem do exercício");
+  v.innerHTML = fotos.map((s, i) => `<img class="${fotos.length === 1 ? "so" : ""}" src="${h(s)}" alt="${fotos.length > 1 ? (i ? "Fim do movimento" : "Começo do movimento") : "Foto"}">`).join("")
+    + `<span>${fotos.length > 1 ? "Começo e fim do movimento · " : ""}Toque para fechar</span>`;
+  v.addEventListener("click", (e) => { e.stopPropagation(); v.remove(); });
+  document.body.appendChild(v);
+};
 acoes.comoFazer = async (el) => {
   const nome = el.dataset.nome;
   const yt = `https://www.youtube.com/results?search_query=${encodeURIComponent(nome + " execução correta academia")}`;
+  const temFoto = fotosDe(nome).length > 0;
   const corpo = abrirFolha(`<div class="entre"><h2>${h(nome)}</h2><button class="ico" data-acao="fecharFolha" aria-label="Fechar">✕</button></div>
+    ${temFoto ? `<div class="ex-img-folha" data-acao="verImagem" data-nome="${h(nome)}" role="button" aria-label="Ver imagem inteira">${exImg(nome, "grande")}<span class="lupa">Toque para ampliar</span></div>` : ""}
     <a class="btn pri blk" href="${yt}" target="_blank" rel="noopener">${ico("play", 18)} Ver vídeos de como fazer</a>
     <div id="dicas" class="col" style="gap:12px"><div class="cartao"><span class="mudo peq">Preparando a explicação…</span><div class="barra"><div class="carregando-barra"></div></div></div></div>`, "Como fazer");
   const alvo = corpo.querySelector("#dicas");

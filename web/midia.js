@@ -58,6 +58,11 @@ export async function carregarMidia(nomes) {
   return novos.length > 0;
 }
 
+// as duas fotos (começo e fim do movimento), para ver em tela cheia
+export function fotosDe(nome) {
+  const m = midiaDe(nome);
+  return m?.ref ? [BASE + m.ref + "/0.jpg", BASE + m.ref + "/1.jpg"] : [];
+}
 function interno(nome) {
   const m = midiaDe(nome);
   if (m?.ref) {

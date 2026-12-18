@@ -495,7 +495,7 @@ button.link { background: none; border: 0; padding: 0; color: var(--ac); font: i
 .cardio-campos.feito input { color: #15803D; -webkit-text-fill-color: #15803D; background: #E8F7EE; border-color: rgba(22,163,74,.3); opacity: 1; }
 .cardio-campos.feito .ok { background: #16A34A; color: #fff; border: 0; }
 .add-ex { border: 2px dashed var(--borda); border-radius: 16px; padding: 14px; background: var(--s1); color: var(--ac); font-weight: 700; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.add-seg { grid-template-columns: 1fr 1fr; }
+.add-seg { grid-template-columns: repeat(3, minmax(0,1fr)); }
 .add-tipos { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
 .add-tipo { border: 1px solid var(--borda); border-radius: 14px; padding: 12px 4px; background: var(--s1); font-size: 13px; font-weight: 700; display: flex; flex-direction: column; gap: 4px; align-items: center; color: var(--txt); }
 .add-tipo i { font-style: normal; font-size: 24px; }
@@ -508,3 +508,15 @@ button.link { background: none; border: 0; padding: 0; color: var(--ac); font: i
 .mt-logo { width: 34px; height: 34px; border-radius: 9px; background: url(logo.png) center/cover; box-shadow: 0 4px 12px rgba(132,204,22,.25); }
 .cardio-ic svg { color: #3F6212; }
 .add-tipo i svg { color: #3F6212; }
+
+/* imagem do exercício inteira (sem cortar) e visor em tela cheia */
+.ex-img.grande img { object-fit: contain; background: #fff; }
+.ex-img-folha { max-height: none; background: #fff; border: 1px solid var(--borda); cursor: zoom-in; position: relative; }
+.ex-img-folha > img { max-height: 60vh; object-fit: contain; }
+.ex-img-folha .lupa { position: absolute; right: 8px; bottom: 8px; background: rgba(15,23,42,.7); color: #fff; font-size: 12px; font-weight: 600; padding: 4px 8px; border-radius: 10px; pointer-events: none; }
+.foto-g img { object-fit: contain; background: #000; }
+.visor { position: fixed; inset: 0; z-index: 9999; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; }
+.visor img { max-width: 100%; max-height: 44vh; object-fit: contain; background: #fff; border-radius: 12px; }
+.visor img.so { max-height: 88vh; }
+.visor span { color: #fff; font-size: 13px; opacity: .8; }
+.add-tipo { line-height: 1.2; text-align: center; }
