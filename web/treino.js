@@ -30,6 +30,18 @@ export async function iniciarTreino(fichaId) {
 // ---------- dados guardados no celular (para treinar sem internet) ----------
 const chDados = (id) => "treino-dados-" + id;
 function guardado(fichaId) { try { return JSON.parse(localStorage.getItem(chDados(fichaId))); } catch { return null; } }
+// Histórico de cargas dos exercícios deste treino. O mesmo exercício pode estar em outra ficha
+// (ex.: Treino A e Treino D) com outro id: junta pelo nome e trata como se fosse o daqui.
+function histDoTreino(linhas, exs) {
+  const ids = new Set(exs.map((e) => e.id));
+  const porNome = new Map(exs.map((e) => [normal(e.nome), e.id]));
+  const out = [];
+  for (const x of linhas || []) {
+    if (ids.has(x.exercicio_id)) out.push(x);
+    else { const id = porNome.get(normal(x.exercicio_nome || "")); if (id) out.push({ ...x, exercicio_id: id }); }
+  }
+  return out;
+}
 function guardar(fichaId, v) { try { localStorage.setItem(chDados(fichaId), JSON.stringify({ ...v, em: Date.now() })); } catch { /* sem espaço */ } }
 // Guarda todas as fichas de uma vez (no máximo a cada 6 h), para poder começar qualquer treino sem sinal.
 export async function guardarParaSemInternet() {
@@ -44,7 +56,7 @@ export async function guardarParaSemInternet() {
     const fichas = q(rf), exs = q(re), eqs = q(rq), hist = q(rh);
     for (const f of fichas) {
       const meus = exs.filter((e) => e.ficha_id === f.id), ids = new Set(meus.map((e) => e.id));
-      guardar(f.id, { f, exs: meus, eqs: eqs.filter((e) => ids.has(e.exercicio_id)), hist: hist.filter((x) => ids.has(x.exercicio_id)).slice(0, 250) });
+      guardar(f.id, { f, exs: meus, eqs: eqs.filter((e) => ids.has(e.exercicio_id)), hist: histDoTreino(hist, meus).slice(0, 250) });
     }
     localStorage.setItem("treino-dados-em", String(Date.now()));
   } catch { /* tenta outro dia */ }
@@ -61,10 +73,10 @@ async function carregar(t) {
     const ids = exs.map((e) => e.id);
     const [rq, rh] = await Promise.all([
       ids.length ? sb.from("equipamentos").select("*").in("exercicio_id", ids) : { data: [] },
-      ids.length ? sb.from("series_feitas").select("*").in("exercicio_id", ids).neq("sessao_id", t.sessaoId).order("feita_em", { ascending: false }).limit(600) : { data: [] },
+      ids.length ? sb.from("series_feitas").select("*").neq("sessao_id", t.sessaoId).order("feita_em", { ascending: false }).limit(1500) : { data: [] },
     ]);
     eqs = q(rq); hist = q(rh);
-    guardar(t.fichaId, { f, exs, eqs, hist: hist.slice(0, 250) });
+    guardar(t.fichaId, { f, exs, eqs, hist: histDoTreino(hist, exs).slice(0, 250) });
     try { urls = await fotoUrls(eqs.map((e) => e.foto_path)); } catch { /* fotos ficam para depois */ }
   } catch (e) {
     // sem internet: usa o que ficou guardado da última vez
@@ -83,6 +95,7 @@ async function carregar(t) {
   // exercícios adicionados durante este treino (os guardados na ficha já podem ter vindo do servidor)
   const extras = (t.extras || []).filter((x) => !exs.some((e) => e.id === x.id));
   exs = exs.map((e) => ((t.extras || []).some((x) => x.id === e.id) ? { ...e, extra: true } : e)).concat(extras);
+  hist = histDoTreino(hist, exs);   // inclui os exercícios adicionados hoje
   D = { sessaoId: t.sessaoId, s: { inicio: t.inicio }, exs, eqs, feitas: t.feitas, hist, urls, avisos: [], avisouAcima: {} };
   // imagens do movimento: chegam em segundo plano e entram na tela sem atrapalhar
   carregarMidia(exs.map((e) => e.nome)).then(() => preencherMidia()).catch(() => {});
