@@ -149,15 +149,9 @@ if (["", "#", "#/", "#/perfil"].includes(location.hash)) history.replaceState(nu
   if (configOk) { try { const { data } = await sb.auth.getSession(); sessao.user = data.session?.user || null; } catch { /* sem sessão */ } }
   pronto = true;
   rota();
-  setTimeout(perguntarTreinoAberto, 600);
 })();
-
-// Treino ficou aberto e a pessoa voltou ao app: pergunta se continua ou finaliza.
-let saiuEm = 0;
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) saiuEm = Date.now();
-  else if (saiuEm && Date.now() - saiuEm > 60000) perguntarTreinoAberto();
-});
+// (não pergunta mais "continuar ou finalizar" ao abrir/voltar ao app: o treino aberto
+//  continua aparecendo na tela Treino, e a pessoa encerra quando quiser)
 function perguntarTreinoAberto() {
   const t = treinoAtivo();
   if (!t || !sessao.user || document.getElementById("folha")) return;
