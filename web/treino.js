@@ -858,10 +858,12 @@ acoes.apagarSessao = async (el) => {
 // (a pessoa escolhe, arrasta e dá zoom), "TREINO CONCLUÍDO", nome do treino, duração · séries · exercícios e data.
 let formato = "story";
 let ultimaImagem = null;
+let imagemStatus = null;   // sempre no formato story (status do WhatsApp)
 const ajuste = {};          // posição/zoom da foto por treino: { z, dx, dy } (dx/dy em fração da área da foto)
 let pub = null;             // o que está na tela: { id, r, img }
 let layoutAtual = null;     // área da foto no último desenho (para arrastar e limitar)
 const LIMA = "#B5FF00";
+const ZAP_SVG = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.1-1.2l-.2-.2Z"/></svg>`;
 
 export async function telaPublicar(id) {
   if (formato !== "story" && formato !== "post") formato = "story";
@@ -879,6 +881,7 @@ export async function telaPublicar(id) {
       <button class="btn" data-acao="fotoPublicar" data-id="${id}">${ico("camera", 18)} ${img ? "Trocar foto" : "Escolher foto"}</button>
       ${img ? `<label class="pub-zoom"><span>Zoom</span><input id="zoomFoto" type="range" min="1" max="3" step="0.01" value="${aj.z}" aria-label="Zoom da foto"></label>
         <span class="mini mudo" style="text-align:center">Arraste a foto na prévia para posicionar · <button class="link" data-acao="resetFoto">centralizar</button></span>` : ""}
+      <button class="btn blk zap" data-acao="statusZap">${ZAP_SVG} Postar no status do WhatsApp</button>
     </div>
   </section>
   <div class="rodape"><div><button class="btn" data-acao="salvarImg">Salvar imagem</button><button class="btn pri" data-acao="compartilhar">${ico("share", 18)} Compartilhar</button></div></div>`);
@@ -1095,6 +1098,10 @@ function guardarImagem() {
   const off = document.createElement("canvas"); off.width = W; off.height = H;
   pintarPublicacao(off.getContext("2d"), W, H, pub.r, pub.img, ajuste[pub.id], false);
   off.toBlob((b) => { if (b) ultimaImagem = b; }, "image/png");
+  // versão em pé para o status do WhatsApp (JPEG: o WhatsApp aceita melhor e fica mais leve)
+  const st = document.createElement("canvas"); st.width = 1080; st.height = 1920;
+  pintarPublicacao(st.getContext("2d"), 1080, 1920, pub.r, pub.img, ajuste[pub.id], false);
+  st.toBlob((b) => { if (b) imagemStatus = b; }, "image/jpeg", 0.92);
 }
 
 export function definirImagem(b) { ultimaImagem = b; }
@@ -1107,6 +1114,21 @@ acoes.compartilhar = async () => {
   if (navigator.canShare && navigator.canShare({ files: [arq] })) {
     try { await navigator.share({ files: [arq], title: "Meu Treino" }); } catch { /* cancelado */ }
   } else acoes.salvarImg();
+};
+// Status do WhatsApp: abre o compartilhar do celular com a imagem em pé; lá a pessoa escolhe WhatsApp → Meu status.
+// (o WhatsApp não deixa um site publicar no status sozinho; o caminho é esse menu do próprio celular)
+acoes.statusZap = async () => {
+  if (!imagemStatus) return toast("A imagem ainda está sendo montada");
+  const arq = new File([imagemStatus], "treino-status.jpg", { type: "image/jpeg" });
+  if (navigator.canShare && navigator.canShare({ files: [arq] })) {
+    toast("Escolha WhatsApp e depois “Meu status”", 4000);
+    try { await navigator.share({ files: [arq] }); } catch { /* cancelado */ }
+  } else {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(imagemStatus); a.download = "treino-status.jpg"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    toast("Imagem salva. No WhatsApp, abra Status e escolha essa imagem", 5000);
+  }
 };
 acoes.salvarImg = () => {
   if (!ultimaImagem) return;

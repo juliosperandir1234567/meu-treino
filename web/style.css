@@ -532,3 +532,6 @@ button.link { background: none; border: 0; padding: 0; color: var(--ac); font: i
 /* nada dentro da janela de baixo é espremido (a imagem do exercício sumia quando o conteúdo era maior que a tela) */
 .folha-corpo > * { flex-shrink: 0; }
 .foto-g { cursor: zoom-in; }
+/* botão do status do WhatsApp na tela de compartilhar */
+.btn.zap { background: #25D366; color: #052e16; border: 0; font-weight: 700; gap: 8px; }
+.btn.zap:active { filter: brightness(.92); }
