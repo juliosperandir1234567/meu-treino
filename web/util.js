@@ -123,11 +123,18 @@ export function metaReps(txt) {
 }
 
 // ---------- fotos ----------
-const urlCache = new Map();
+// links das fotos valem 24 h; o app pode ficar aberto mais que isso, então renova antes de vencer
+const VALIDADE = 60 * 60 * 24;
+const _cache = new Map();
+const urlCache = {
+  has: (p) => { const c = _cache.get(p); if (c && c.ate > Date.now()) return true; _cache.delete(p); return false; },
+  get: (p) => (urlCache.has(p) ? _cache.get(p).u : undefined),
+  set: (p, u) => { _cache.set(p, { u, ate: Date.now() + (VALIDADE - 3600) * 1000 }); },
+};
 export async function fotoUrl(path) {
   if (!path) return null;
   if (urlCache.has(path)) return urlCache.get(path);
-  const { data } = await sb.storage.from("fotos").createSignedUrl(path, 60 * 60 * 24);
+  const { data } = await sb.storage.from("fotos").createSignedUrl(path, VALIDADE);
   const u = data?.signedUrl || null;
   if (u) urlCache.set(path, u);
   return u;
@@ -135,7 +142,7 @@ export async function fotoUrl(path) {
 export async function fotoUrls(paths) {
   const falta = [...new Set(paths.filter((p) => p && !urlCache.has(p)))];
   if (falta.length) {
-    const { data } = await sb.storage.from("fotos").createSignedUrls(falta, 60 * 60 * 24);
+    const { data } = await sb.storage.from("fotos").createSignedUrls(falta, VALIDADE);
     (data || []).forEach((d) => d.signedUrl && urlCache.set(d.path, d.signedUrl));
   }
   const m = {};

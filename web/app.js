@@ -123,6 +123,11 @@ async function rota(tentou = false) {
   }
 }
 window.addEventListener("hashchange", () => rota());
+// tela guardada no celular pode trazer link de foto já vencido: esconde a imagem quebrada até a tela atualizar
+document.addEventListener("error", (e) => {
+  const el = e.target;
+  if (el?.tagName === "IMG" && /\/object\/sign\//.test(el.src || "")) el.style.visibility = "hidden";
+}, true);
 
 // Sem internet: mostra a última tela Hoje guardada (dá para começar um treino) ou um aviso.
 const chHoje = () => "hoje-html-" + sessao.user?.id;

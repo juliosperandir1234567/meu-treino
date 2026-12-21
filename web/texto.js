@@ -20,6 +20,9 @@ function campos(linha) {
   let obs = null;
   const tirar = (rx, fn) => { s = s.replace(rx, (...m) => { fn(m); return " "; }); };
 
+  // separado por ponto e vírgula ou tab (como sai de planilha): "Remada; 3; 12", "Remada; 3; 10-12; 20kg", "Remada; 3"
+  tirar(re(String.raw`[;\t]\s*(\d{1,2})\s*[;\t]\s*(${FAIXA}|falha)(?=\s*(?:[;\t]|$))`), (m) => { r.series = Number(m[1]); r.reps = /\d/.test(m[2]) ? faixa(m[2]) : "falha"; });
+  tirar(/[;\t]\s*(\d{1,2})\s*$/, (m) => { if (r.series === null) r.series = Number(m[1]); });
   // séries x repetições: "4x10", "4 x 10-12", "3X12", "3 x falha", "4*8"
   tirar(re(String.raw`(\d{1,2})\s*[x×*]\s*(${FAIXA}|falha|m[aá]x(?:imo)?)`), (m) => { r.series = Number(m[1]); r.reps = /\d/.test(m[2]) ? faixa(m[2]) : m[2].toLowerCase(); });
   // "4 séries", "séries: 4"

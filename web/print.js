@@ -334,7 +334,7 @@ export function formAvaliacao(av, acao, titulo) {
     <div class="cartao">
       <b>${titulo}</b>
       <div class="grade2">
-        <label class="campo">Data<input class="inp" type="date" name="data" value="${h(av.data || new Date().toISOString().slice(0, 10))}"></label>
+        <label class="campo">Data<input class="inp" type="date" name="data" value="${h(av.data || new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }))}"></label>
         <label class="campo">Peso (kg)<input class="inp" name="peso" type="number" inputmode="decimal" step="0.1" value="${av.peso ?? ""}"></label>
         <label class="campo">Gordura (%)<input class="inp" name="gordura" type="number" inputmode="decimal" step="0.1" value="${av.gordura ?? ""}"></label>
         <label class="campo">Massa magra (kg)<input class="inp" name="massa_magra" type="number" inputmode="decimal" step="0.1" value="${av.massa_magra ?? ""}"></label>
@@ -358,7 +358,7 @@ export function lerFormAvaliacao(form) {
   const medidas = {};
   nomes.forEach((n, i) => { const v = num(vals[i]); if (String(n).trim() && v !== null) medidas[String(n).trim()] = v; });
   return {
-    data: f.get("data") || new Date().toISOString().slice(0, 10), peso: num(f.get("peso")), gordura: num(f.get("gordura")),
+    data: f.get("data") || new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }), peso: num(f.get("peso")), gordura: num(f.get("gordura")),
     massa_magra: num(f.get("massa_magra")), imc: num(f.get("imc")), proxima: f.get("proxima") || null, medidas,
   };
 }
