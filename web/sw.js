@@ -1,6 +1,6 @@
 // Service worker simples: guarda os arquivos do app para abrir rápido.
-const CACHE = "meu-treino-v68";
-const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "util.js", "treino.js", "print.js", "evolucao.js", "admin.js", "conquistas.js", "midia.js", "catalogo.js", "perfil.js", "fila.js", "lembrete.js", "texto.js", "boasvindas.js", "termos.html", "config.js", "manifest.json", "icon.svg", "logo.png", "icon-180.png"];
+const CACHE = "meu-treino-v69";
+const ARQUIVOS = ["./", "index.html", "style.css", "app.js", "util.js", "treino.js", "print.js", "evolucao.js", "admin.js", "conquistas.js", "midia.js", "catalogo.js", "perfil.js", "fila.js", "lembrete.js", "texto.js", "boasvindas.js", "termos.html", "config.js", "manifest.json", "icon.svg", "logo.png", "icon-180.png", "pub-post.jpg", "pub-story.jpg", "pub-brilho.png"];
 
 self.addEventListener("install", (e) => {
   // baixa a versão nova de cada arquivo (sem pegar cópia velha do navegador)

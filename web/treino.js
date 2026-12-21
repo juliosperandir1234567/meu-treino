@@ -854,18 +854,14 @@ acoes.apagarSessao = async (el) => {
 };
 
 // ---------- PUBLICAR ----------
-// Modelo de compartilhamento: fundo preto, símbolo do logo no topo, foto grande com borda verde-limão
+// Modelo de compartilhamento: arte com o casal na academia, logo no topo e foto na moldura verde-limão
 // (a pessoa escolhe, arrasta e dá zoom), "TREINO CONCLUÍDO", nome do treino, duração · séries · exercícios e data.
 let formato = "story";
 let ultimaImagem = null;
 const ajuste = {};          // posição/zoom da foto por treino: { z, dx, dy } (dx/dy em fração da área da foto)
 let pub = null;             // o que está na tela: { id, r, img }
 let layoutAtual = null;     // área da foto no último desenho (para arrastar e limitar)
-const LIMA = "#B5FF00", BRANCO = "#FFFFFF", CINZA = "#C9CCC4";
-const ESPORTE = "'Barlow Condensed', 'Arial Narrow', sans-serif", SANS = "Inter, sans-serif";
-let simbolo = null;
-let simboloP = null;
-const carregarSimbolo = () => simboloP || (simboloP = carregarImagem("logo.png").then((i) => (simbolo = i), () => null));
+const LIMA = "#B5FF00";
 
 export async function telaPublicar(id) {
   if (formato !== "story" && formato !== "post") formato = "story";
@@ -886,8 +882,8 @@ export async function telaPublicar(id) {
     </div>
   </section>
   <div class="rodape"><div><button class="btn" data-acao="salvarImg">Salvar imagem</button><button class="btn pri" data-acao="compartilhar">${ico("share", 18)} Compartilhar</button></div></div>`);
-  try { await document.fonts.load(`italic 800 100px ${ESPORTE}`); await document.fonts.ready; } catch { /* usa a fonte reserva */ }
-  await carregarSimbolo();
+  try { await Promise.all([700, 800, 900].map((p) => document.fonts.load(`italic ${p} 100px Montserrat`))); await document.fonts.ready; } catch { /* usa a fonte reserva */ }
+  await carregarArte();
   redesenhar();
   ligarAjusteFoto();
 }
@@ -935,57 +931,125 @@ function limitar(aj) {
   aj.dx = Math.min(sx, Math.max(-sx, aj.dx)); aj.dy = Math.min(sy, Math.max(-sy, aj.dy));
 }
 
-// posições de tudo, de baixo para cima, conforme o formato (sem esticar nada)
-function layout(W, H) {
-  const story = H > 1500, k = story ? 1 : 0.86, M = 48;
-  return { story, k, M, topoLogo: story ? 46 : 34, alturaLogo: story ? 104 : 80, fx: M, fy: story ? 186 : 140, fw: W - 2 * M, fh: 0 };
+// ---------- arte "Treino concluído": fundo com o casal, moldura da foto e cartões em verde-limão ----------
+// posições em pixels da arte original (1088 × 1445); ARTE diz como ela entra em cada formato
+const ARTE = { post: {"s": 0.93426, "ox": 32, "oy": 0}, story: {"s": 0.99265, "ox": 0, "oy": 243} };
+const MOLDURA = [[308, 207], [298, 221], [261, 504], [244, 685], [273, 699], [842, 698], [844, 696], [824, 512], [789, 233], [779, 210], [767, 197], [751, 188], [329, 188]];
+const BRILHO_XY = [203, 147];
+const MONT = "Montserrat, 'Barlow Condensed', sans-serif";
+const PRATA = [[0, "#ffffff"], [0.45, "#eceef0"], [0.55, "#a5aab0"], [1, "#e1e4e8"]];
+const VERDE = [[0, "#e1ff78"], [0.5, "#b5ff00"], [1, "#78c800"]];
+const ROTULO = [[0, "#d7dadc"], [1, "#afb4b9"]];
+const arte = {}, arteP = {};
+const carregarArte = () => Promise.all(["pub-post.jpg", "pub-story.jpg", "pub-brilho.png"].map((n) =>
+  arteP[n] || (arteP[n] = carregarImagem(n).then((i) => (arte[n] = i), () => { delete arteP[n]; return null; }))));
+
+// texto em itálico pesado com degradê (prata ou verde), sombra e brilho opcional
+function textoArte(c, txt, x, y, tam, peso, cores, { alinh = "center", sombra = true, brilho = null } = {}) {
+  c.save();
+  c.font = `italic ${peso} ${tam}px ${MONT}`; c.textAlign = alinh; c.textBaseline = "middle";
+  const g = c.createLinearGradient(0, y - tam * 0.5, 0, y + tam * 0.5);
+  cores.forEach(([p, cor]) => g.addColorStop(p, cor));
+  if (brilho) { c.shadowColor = brilho; c.shadowBlur = tam * 0.35; }
+  else if (sombra) { c.shadowColor = "rgba(0,0,0,.85)"; c.shadowBlur = tam * 0.22; c.shadowOffsetX = -tam * 0.04; c.shadowOffsetY = tam * 0.08; }
+  c.fillStyle = g; c.fillText(txt, x, y);
+  const w = c.measureText(txt).width;
+  c.restore();
+  return w;
 }
-function quebrarLinhas(c, txt, max, linhasMax, tam0, min) {
-  for (let t = tam0; t >= min; t -= 4) {
-    c.font = `italic 800 ${t}px ${ESPORTE}`;
-    const palavras = txt.split(/\s+/); const linhas = []; let l = "";
-    for (const p of palavras) { const tenta = l ? l + " " + p : p; if (c.measureText(tenta).width <= max) l = tenta; else { if (l) linhas.push(l); l = p; } }
-    if (l) linhas.push(l);
-    if (linhas.length <= linhasMax && linhas.every((x) => c.measureText(x).width <= max)) return { linhas, t };
+// título em até 2 linhas; o final ("E BRAÇOS") sai em verde
+function tituloArte(c, nome, cx, cy, larguraMax, tam0, tamMin) {
+  const pal = nome.split(/\s+/).filter(Boolean);
+  let iv = pal.lastIndexOf("E"); if (iv <= 0) iv = pal.length > 1 ? pal.length - 1 : 1;   // uma palavra só: fica toda prata
+  const itens = pal.map((p, i) => ({ p, verde: i >= iv }));
+  for (let t = tam0; t >= tamMin; t -= 4) {
+    c.font = `italic 900 ${t}px ${MONT}`;
+    const larg = (ls) => c.measureText(ls.map((x) => x.p).join(" ")).width;
+    const linhas = []; let l = [];
+    for (const it of itens) { if (l.length && larg([...l, it]) > larguraMax) { linhas.push(l); l = [it]; } else l.push(it); }
+    if (l.length) linhas.push(l);
+    if (linhas.length > 2 && t > tamMin) continue;
+    const alt = t * 1.08, y0 = cy - ((linhas.length - 1) * alt) / 2;
+    linhas.forEach((ln, li) => {
+      const esp = c.measureText(" ").width;
+      let x = cx - larg(ln) / 2;
+      // junta palavras seguidas da mesma cor
+      const grupos = []; ln.forEach((it) => { const u = grupos[grupos.length - 1]; if (u && u.verde === it.verde) u.p += " " + it.p; else grupos.push({ ...it }); });
+      grupos.forEach((gr) => {
+        const w = textoArte(c, gr.p, x, y0 + li * alt, t, 900, gr.verde ? VERDE : PRATA, { alinh: "left", brilho: gr.verde ? "rgba(181,255,0,.55)" : null });
+        x += w + esp;
+      });
+    });
+    return;
   }
-  c.font = `italic 800 ${min}px ${ESPORTE}`;
-  return { linhas: [txt], t: min };
+}
+function cameraArte(c, cx, cy, u) {
+  c.save(); c.strokeStyle = LIMA; c.fillStyle = LIMA; c.lineWidth = u * 0.09;
+  roundRect(c, cx - u, cy - u * 0.62, u * 2, u * 1.34, u * 0.27); c.stroke();
+  roundRect(c, cx - u * 0.42, cy - u * 0.9, u * 0.84, u * 0.32, u * 0.1); c.fill();
+  c.beginPath(); c.arc(cx, cy + u * 0.05, u * 0.44, 0, Math.PI * 2); c.stroke();
+  c.restore();
 }
 function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
-  const L = layout(W, H), { k, M, story } = L;
-  c.textBaseline = "alphabetic"; c.textAlign = "left";
-  // fundo preto com linhas finas verdes nos cantos
-  c.fillStyle = "#050505"; c.fillRect(0, 0, W, H);
-  c.strokeStyle = "rgba(181,255,0,.35)"; c.lineWidth = 2;
-  const diag = (x1, y1, x2, y2, a) => { c.globalAlpha = a; c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke(); c.globalAlpha = 1; };
-  diag(W - 230, 0, W, 300, .5); diag(W - 170, 0, W, 210, .35);
-  diag(0, 260, 200, 0, .3);
-  diag(W, H - 380, W - 260, H, .4); diag(W, H - 300, W - 200, H, .25);
+  const story = H > 1500, A = ARTE[story ? "story" : "post"];
+  const X = (x) => A.ox + x * A.s, Y = (y) => A.oy + y * A.s, T = (v) => v * A.s;
+  // fundo
+  const fundo = arte[story ? "pub-story.jpg" : "pub-post.jpg"];
+  if (fundo) c.drawImage(fundo, 0, 0, W, H); else { c.fillStyle = "#050505"; c.fillRect(0, 0, W, H); }
 
-  // ----- de baixo para cima -----
-  const base = H - (story ? 60 : 44);
-  // data à direita
-  c.fillStyle = BRANCO; c.font = `700 ${Math.round(40 * k)}px ${SANS}`; c.textAlign = "right";
-  c.fillText(new Date(s.inicio).toLocaleDateString("pt-BR"), W - M, base); c.textAlign = "left";
-  // linha verde
-  const yLinha = base - Math.round(62 * k);
-  c.fillStyle = LIMA; c.fillRect(M, yLinha, W - 2 * M, 3);
-  let y = yLinha - Math.round(40 * k);
-  // recordes (só quando tem): uma linha discreta acima da linha verde
-  if (recordes.length) {
-    const txt = recordes.slice(0, 2).map((r) => `${r.nome} ${fmt(r.carga)} kg${r.reps ? " × " + r.reps : ""}`).join("  ·  ");
-    c.font = `italic 700 ${Math.round(30 * k)}px ${SANS}`; c.fillStyle = LIMA;
-    let t = `🏆 ${recordes.length > 1 ? recordes.length + " RECORDES: " : "RECORDE: "}${txt}`;
-    // não corta no meio: diminui a letra e, se ainda não couber, mostra o primeiro recorde e "+N"
-    for (let tam = Math.round(30 * k); tam > Math.round(24 * k) && c.measureText(t).width > W - 2 * M; tam--) c.font = `italic 700 ${tam}px ${SANS}`;
-    if (c.measureText(t).width > W - 2 * M) {
-      const r0 = recordes[0];
-      t = `🏆 ${recordes.length > 1 ? recordes.length + " RECORDES: " : "RECORDE: "}${r0.nome} ${fmt(r0.carga)} kg${r0.reps ? " × " + r0.reps : ""}${recordes.length > 1 ? `  +${recordes.length - 1}` : ""}`;
-    }
-    c.fillText(t, M, y + 4);
-    y -= Math.round(62 * k);
+  // foto dentro da moldura (reta, só os cantos de cima são cortados pelas laterais inclinadas)
+  const pts = MOLDURA.map(([x, y]) => [X(x), Y(y)]);
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const fx = Math.min(...xs), fy = Math.min(...ys), fw = Math.max(...xs) - fx, fh = Math.max(...ys) - fy;
+  if (img) {
+    c.save(); c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.clip();
+    const esc = Math.max(fw / img.width, fh / img.height) * (aj?.z || 1);
+    const w = img.width * esc, hh = img.height * esc;
+    c.drawImage(img, fx + (fw - w) / 2 + (aj?.dx || 0) * fw, fy + (fh - hh) / 2 + (aj?.dy || 0) * fh, w, hh);
+    c.restore();
+    // o brilho verde da moldura passa por cima da borda da foto
+    const br = arte["pub-brilho.png"];
+    if (br) { c.save(); c.globalCompositeOperation = "lighten"; c.drawImage(br, X(BRILHO_XY[0]), Y(BRILHO_XY[1]), T(br.width), T(br.height)); c.restore(); }
+  } else if (previa) {
+    const cx = fx + fw / 2, cy = fy + fh / 2;
+    cameraArte(c, cx, cy - T(40), T(95));
+    textoArte(c, "TOQUE PARA ESCOLHER A FOTO", cx, cy + T(110), T(34), 800, PRATA, { sombra: false });
   }
-  // cardio (bicicleta, esteira, escada...)
+
+  // TREINO CONCLUÍDO
+  textoArte(c, "TREINO CONCLUÍDO", X(592), Y(757), T(50), 800, PRATA, { sombra: false });
+  // nome do treino
+  const nome = (gruposTreinados(ser) || (s.ficha_nome || "Treino").replace(/^Treino\s+\S+\s*·?\s*/, "").replace(/^Treino\s+\d+\s*[–-]\s*/, "") || "Treino")
+    .replace(/\s*\+\s*/g, " e ").toUpperCase();
+  tituloArte(c, nome, X(548), Y(920), T(830), T(88), T(52));
+
+  // três cartões: duração, séries e exercícios
+  const nEx = new Set(ser.map((x) => x.exercicio_id || x.exercicio_nome)).size;
+  const dur = s.fim ? duracao(s.inicio, s.fim) : "—";
+  [[298, dur, "DURAÇÃO"], [566, String(ser.length), "SÉRIES"], [830, String(nEx), "EXERCÍCIOS"]].forEach(([cx, v, rot]) => {
+    const mm = /^(\d+) min$/.exec(v);
+    if (mm) {
+      c.font = `italic 900 ${T(72)}px ${MONT}`; const a = c.measureText(mm[1]).width;
+      c.font = `italic 800 ${T(40)}px ${MONT}`; const b = c.measureText("min").width;
+      const x0 = X(cx) - (a + b + T(4)) / 2;
+      textoArte(c, mm[1], x0, Y(1176), T(72), 900, PRATA, { alinh: "left" });
+      textoArte(c, "min", x0 + a + T(4), Y(1185), T(40), 800, PRATA, { alinh: "left" });
+    } else {
+      let t = T(72); c.font = `italic 900 ${t}px ${MONT}`;
+      while (c.measureText(v).width > T(230) && t > T(40)) { t -= 2; c.font = `italic 900 ${t}px ${MONT}`; }
+      textoArte(c, v, X(cx), Y(1176), t, 900, PRATA);
+    }
+    textoArte(c, rot, X(cx), Y(1234), T(27), 700, ROTULO, { sombra: false });
+  });
+  // data
+  textoArte(c, new Date(s.inicio).toLocaleDateString("pt-BR"), X(882), Y(1336), T(40), 800, PRATA, { sombra: false });
+
+  // recorde e cardio (quando tem): linhas curtas no canto de baixo, à esquerda da data
+  const linhas = [];
+  if (recordes.length) {
+    const r0 = recordes[0];
+    linhas.push(`🏆 ${recordes.length > 1 ? recordes.length + " RECORDES · " : "RECORDE · "}${r0.nome} ${fmt(r0.carga)} kg${recordes.length > 1 ? "  +" + (recordes.length - 1) : ""}`);
+  }
   const cardio = new Map();
   ser.filter((x) => x.tempo_seg || x.distancia_km || x.andares).forEach((x) => {
     const v = cardio.get(x.exercicio_nome) || { t: 0, d: 0, a: 0 };
@@ -993,88 +1057,15 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
     cardio.set(x.exercicio_nome, v);
   });
   if (cardio.size) {
-    const itens = [...cardio.entries()].map(([n, v]) => ({ escada: /escada/i.test(n), ic: emojiCardio(n),
-      txt: `${n}${v.d ? " " + fmt(v.d) + " km" : v.a ? " " + v.a + " andares" : ""}${v.t ? " · " + Math.round(v.t / 60) + " min" : ""}` }));
-    const larg = (xs, tam) => xs.reduce((s, it) => s + tam * 1.25 + c.measureText(it.txt).width, 0) + (xs.length - 1) * tam * 1.3;
-    let tam = Math.round(30 * k), lista = itens, mais = 0;
-    c.font = `italic 700 ${tam}px ${SANS}`;
-    while (larg(lista, tam) > W - 2 * M && tam > Math.round(24 * k)) { tam--; c.font = `italic 700 ${tam}px ${SANS}`; }
-    while (lista.length > 1 && larg(lista, tam) + tam * 2 > W - 2 * M) { lista = lista.slice(0, -1); mais = itens.length - lista.length; }
-    let x = M; c.fillStyle = BRANCO;
-    lista.forEach((it) => {
-      if (it.escada) {
-        c.save(); c.translate(x, y + 4 - tam * 0.9); c.scale(tam / 24, tam / 24);
-        c.strokeStyle = BRANCO; c.lineWidth = 2.2; c.lineCap = "round"; c.lineJoin = "round";
-        ESCADA_PATHS.forEach((d) => c.stroke(new Path2D(d))); c.restore();
-      } else c.fillText(it.ic, x, y + 4);
-      x += tam * 1.25;
-      c.fillText(it.txt, x, y + 4);
-      x += c.measureText(it.txt).width + tam * 1.3;
-    });
-    if (mais) c.fillText(`+${mais}`, x, y + 4);
-    y -= Math.round(62 * k);
+    const [n, v] = [...cardio.entries()][0];
+    linhas.push(`${emojiCardio(n)} ${n}${v.d ? " " + fmt(v.d) + " km" : v.a ? " " + v.a + " andares" : ""}${v.t ? " · " + Math.round(v.t / 60) + " min" : ""}${cardio.size > 1 ? "  +" + (cardio.size - 1) : ""}`);
   }
-  // três indicadores
-  const nEx = new Set(ser.map((x) => x.exercicio_id || x.exercicio_nome)).size;
-  const dur = s.fim ? duracao(s.inicio, s.fim).replace(" min", "min") : "—";
-  const ind = [[dur, "DURAÇÃO"], [String(ser.length), "SÉRIES"], [String(nEx), "EXERCÍCIOS"]];
-  const colW = (W - 2 * M) / 3, hInd = Math.round(150 * k), topoInd = y - hInd;
-  ind.forEach(([v, rot], i) => {
-    const cx = M + colW * i + colW / 2;
-    c.textAlign = "center"; c.fillStyle = BRANCO;
-    let tam = Math.round(116 * k); c.font = `italic 800 ${tam}px ${ESPORTE}`;
-    while (c.measureText(v).width > colW - 30 && tam > 50) { tam -= 4; c.font = `italic 800 ${tam}px ${ESPORTE}`; }
-    c.fillText(v, cx, topoInd + Math.round(96 * k));
-    c.fillStyle = CINZA; c.font = `italic 500 ${Math.round(30 * k)}px ${SANS}`;
-    if ("letterSpacing" in c) c.letterSpacing = "4px";
-    c.fillText(rot, cx + 2, topoInd + Math.round(140 * k));
-    if ("letterSpacing" in c) c.letterSpacing = "0px";
-    if (i) { c.fillStyle = LIMA; c.fillRect(M + colW * i - 1, topoInd + 8, 3, hInd - 10); }
+  linhas.slice(0, 2).forEach((ln, i) => {
+    let t = T(26); c.font = `italic 800 ${t}px ${MONT}`;
+    while (c.measureText(ln).width > T(590) && t > T(16)) { t -= 1; c.font = `italic 800 ${t}px ${MONT}`; }
+    textoArte(c, ln, X(40), Y(1336 - i * 46), t, 800, i === 0 && recordes.length ? VERDE : PRATA, { alinh: "left" });
   });
-  c.textAlign = "left";
-  y = topoInd - Math.round(44 * k);
-  // nome do treino (até 2 linhas, diminui se for longo)
-  const nome = (gruposTreinados(ser) || (s.ficha_nome || "Treino").replace(/^Treino\s+\S+\s*·?\s*/, "") || "Treino").toUpperCase();
-  const { linhas, t } = quebrarLinhas(c, nome, W - 2 * M, 2, Math.round(118 * k), Math.round(64 * k));
-  c.fillStyle = BRANCO; c.font = `italic 800 ${t}px ${ESPORTE}`;
-  const alt = Math.round(t * 0.98);
-  linhas.slice().reverse().forEach((ln, i) => c.fillText(ln, M, y - i * alt));
-  y -= (linhas.length - 1) * alt + t * 0.82 + Math.round(26 * k);
-  // "TREINO CONCLUÍDO" com halter
-  const hal = Math.round(34 * k);
-  halterPequeno(c, M, y - hal + 4, hal * 1.9, hal);
-  c.fillStyle = LIMA; c.font = `italic 800 ${Math.round(34 * k)}px ${SANS}`;
-  if ("letterSpacing" in c) c.letterSpacing = "6px";
-  c.fillText("TREINO CONCLUÍDO", M + hal * 1.9 + 22, y);
-  if ("letterSpacing" in c) c.letterSpacing = "0px";
-  const fundoFoto = y - Math.round(46 * k);
-
-  // ----- topo: símbolo do logo -----
-  if (simbolo) { const hL = L.alturaLogo, wL = simbolo.width * hL / simbolo.height; c.drawImage(simbolo, (W - wL) / 2, L.topoLogo, wL, hL); }
-
-  // ----- foto -----
-  const fx = L.fx, fy = L.fy, fw = L.fw, fh = Math.max(200, fundoFoto - fy), r = 34;
-  c.fillStyle = "#141414"; roundRect(c, fx, fy, fw, fh, r); c.fill();
-  if (img) {
-    c.save(); roundRect(c, fx, fy, fw, fh, r); c.clip();
-    const esc = Math.max(fw / img.width, fh / img.height) * (aj?.z || 1);
-    const w = img.width * esc, hh = img.height * esc;
-    c.drawImage(img, fx + (fw - w) / 2 + (aj?.dx || 0) * fw, fy + (fh - hh) / 2 + (aj?.dy || 0) * fh, w, hh);
-    c.restore();
-  } else if (previa) {
-    // só na prévia (não vai para a imagem salva)
-    c.textAlign = "center"; c.fillStyle = "rgba(255,255,255,.55)"; c.font = `600 ${Math.round(40 * k)}px ${SANS}`;
-    c.fillText("Toque para escolher a foto", W / 2, fy + fh / 2); c.textAlign = "left";
-  }
-  c.strokeStyle = LIMA; c.lineWidth = 4; roundRect(c, fx + 2, fy + 2, fw - 4, fh - 4, r - 2); c.stroke();
   return { fx, fy, fw, fh };
-}
-function halterPequeno(c, x, y, w, h) {
-  c.fillStyle = LIMA;
-  const u = w / 19;
-  const ret = (xx, yy, ww, hh) => { roundRect(c, x + xx * u, y + yy, ww * u, hh, Math.min(ww * u, hh) / 3); c.fill(); };
-  ret(0, h * 0.3, 2, h * 0.4); ret(3, h * 0.1, 2.2, h * 0.8); ret(13.8, h * 0.1, 2.2, h * 0.8); ret(17, h * 0.3, 2, h * 0.4);
-  c.fillRect(x + 5.2 * u, y + h * 0.44, 8.6 * u, h * 0.12);
 }
 // grupos trabalhados nas séries feitas, do mais para o menos. Ex.: "Peito, Ombro e Braço"
 function gruposTreinados(ser) {
