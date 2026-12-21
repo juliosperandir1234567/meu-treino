@@ -854,7 +854,7 @@ acoes.apagarSessao = async (el) => {
 };
 
 // ---------- PUBLICAR ----------
-// Modelo de compartilhamento: arte com o casal na academia, logo no topo e foto na moldura verde-limão
+// Modelo de compartilhamento: arte de academia escura, logo no topo e foto na moldura verde-limão
 // (a pessoa escolhe, arrasta e dá zoom), "TREINO CONCLUÍDO", nome do treino, duração · séries · exercícios e data.
 let formato = "story";
 let ultimaImagem = null;
@@ -934,12 +934,11 @@ function limitar(aj) {
 // ---------- arte "Treino concluído": fundo com o casal, moldura da foto e cartões em verde-limão ----------
 // posições em pixels da arte original (1088 × 1445); ARTE diz como ela entra em cada formato
 const ARTE = { post: {"s": 0.93426, "ox": 32, "oy": 0}, story: {"s": 0.99265, "ox": 0, "oy": 286} };
-const MOLDURA = [[308, 207], [298, 221], [261, 504], [244, 685], [273, 699], [842, 698], [844, 696], [824, 512], [789, 233], [779, 210], [767, 197], [751, 188], [329, 188]];
-// moldura do story: as laterais da arte continuam subindo (mesma inclinação) até o espaço livre de cima
-const MOLDURA_ALTA = [[344, -90], [741, -90], [844, 697], [244, 686]];
-const BRILHO_XY = [203, 147];
+const MOLDURA = [198, 194, 884, 716];   // retângulo da foto (x0, y0, x1, y1), cantos arredondados
+const TOPO_STORY = -90;                  // no story a moldura sobe até aqui (espaço livre de cima)
+const BRILHO_XY = [170, 167];
 const MONT = "Montserrat, 'Barlow Condensed', sans-serif";
-const PRATA = [[0, "#ffffff"], [0.45, "#eceef0"], [0.55, "#a5aab0"], [1, "#e1e4e8"]];
+const PRATA = [[0, "#ffffff"], [0.6, "#f4f5f6"], [1, "#d9dcdf"]];
 const VERDE = [[0, "#e1ff78"], [0.5, "#b5ff00"], [1, "#78c800"]];
 const ROTULO = [[0, "#d7dadc"], [1, "#afb4b9"]];
 const arte = {}, arteP = {};
@@ -999,17 +998,9 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
   const fundo = arte[story ? "pub-story.jpg" : "pub-post.jpg"];
   if (fundo) c.drawImage(fundo, 0, 0, W, H); else { c.fillStyle = "#050505"; c.fillRect(0, 0, W, H); }
 
-  // foto dentro da moldura (reta, só os cantos de cima são cortados pelas laterais inclinadas).
-  // No story a moldura sobe pelo espaço livre de cima e fica em pé.
-  const pts = story ? MOLDURA_ALTA.map(([x, y]) => [X(x), Y(y)]) : MOLDURA.map(([x, y]) => [X(x), Y(y)]);
-  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
-  const fx = Math.min(...xs), fy = Math.min(...ys), fw = Math.max(...xs) - fx, fh = Math.max(...ys) - fy;
-  const caminho = () => {
-    c.beginPath();
-    if (!story) { pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); return; }
-    const [[ax, ay], [bx, by], [cx2, cy2], [dx, dy]] = pts, r = T(46);   // topo-esq, topo-dir, base-dir, base-esq
-    c.moveTo(dx, dy); c.arcTo(ax, ay, bx, by, r); c.arcTo(bx, by, cx2, cy2, r); c.lineTo(cx2, cy2); c.closePath();
-  };
+  // foto dentro da moldura reta. No story a moldura sobe pelo espaço livre de cima e fica em pé.
+  const fx = X(MOLDURA[0]), fy = Y(story ? TOPO_STORY : MOLDURA[1]), fw = X(MOLDURA[2]) - fx, fh = Y(MOLDURA[3]) - fy;
+  const caminho = () => roundRect(c, fx, fy, fw, fh, T(28));
   if (story) {   // fundo escuro dentro da moldura alta (cobre o logo e a borda antiga da arte)
     c.save(); caminho(); const gf = c.createLinearGradient(0, fy, 0, fy + fh);
     gf.addColorStop(0, "#0b0d09"); gf.addColorStop(1, "#151a10"); c.fillStyle = gf; c.fill(); c.restore();
@@ -1024,7 +1015,7 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
     const br = arte["pub-brilho.png"];
     if (br) {
       c.save(); c.globalCompositeOperation = "lighten";
-      if (story) { c.beginPath(); c.rect(0, Y(260), W, H); c.clip(); }   // a borda de cima antiga fica de fora
+      if (story) { c.beginPath(); c.rect(0, Y(240), W, H); c.clip(); }   // a borda de cima antiga fica de fora
       c.drawImage(br, X(BRILHO_XY[0]), Y(BRILHO_XY[1]), T(br.width), T(br.height)); c.restore();
     }
   } else if (previa) {
@@ -1040,37 +1031,38 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
     c.stroke(); c.shadowBlur = T(8); c.stroke(); c.restore();
     const lg = arte["logo.png"];
     if (lg) {
-      const t = T(118), lx = (pts[0][0] + pts[1][0]) / 2 - t / 2, ly = fy - t * 0.62;
+      const t = T(118), lx = fx + fw / 2 - t / 2, ly = fy - t * 0.62;
       c.save(); c.shadowColor = "rgba(181,255,0,.75)"; c.shadowBlur = T(30); c.drawImage(lg, lx, ly, t, t); c.restore();
     }
   }
   // TREINO CONCLUÍDO
-  textoArte(c, "TREINO CONCLUÍDO", X(592), Y(757), T(50), 800, PRATA, { sombra: false });
+  const wT = textoArte(c, "TREINO ", X(388), Y(786), T(44), 800, PRATA, { alinh: "left", sombra: false });
+  textoArte(c, "CONCLUÍDO", X(388) + wT, Y(786), T(44), 800, VERDE, { alinh: "left", sombra: false });
   // nome do treino
   const nome = (gruposTreinados(ser) || (s.ficha_nome || "Treino").replace(/^Treino\s+\S+\s*·?\s*/, "").replace(/^Treino\s+\d+\s*[–-]\s*/, "") || "Treino")
     .replace(/\s*\+\s*/g, " e ").toUpperCase();
-  tituloArte(c, nome, X(548), Y(920), T(830), T(88), T(52));
+  tituloArte(c, nome, X(568), Y(942), T(720), T(90), T(52));
 
   // três cartões: duração, séries e exercícios
   const nEx = new Set(ser.map((x) => x.exercicio_id || x.exercicio_nome)).size;
   const dur = s.fim ? duracao(s.inicio, s.fim) : "—";
-  [[298, dur, "DURAÇÃO"], [566, String(ser.length), "SÉRIES"], [830, String(nEx), "EXERCÍCIOS"]].forEach(([cx, v, rot]) => {
+  [[305, dur, "DURAÇÃO"], [557, String(ser.length), "SÉRIES"], [797, String(nEx), "EXERCÍCIOS"]].forEach(([cx, v, rot]) => {
     const mm = /^(\d+) min$/.exec(v);
     if (mm) {
       c.font = `italic 900 ${T(72)}px ${MONT}`; const a = c.measureText(mm[1]).width;
       c.font = `italic 800 ${T(40)}px ${MONT}`; const b = c.measureText("min").width;
       const x0 = X(cx) - (a + b + T(4)) / 2;
-      textoArte(c, mm[1], x0, Y(1176), T(72), 900, PRATA, { alinh: "left" });
-      textoArte(c, "min", x0 + a + T(4), Y(1185), T(40), 800, PRATA, { alinh: "left" });
+      textoArte(c, mm[1], x0, Y(1182), T(72), 900, PRATA, { alinh: "left" });
+      textoArte(c, "min", x0 + a + T(4), Y(1191), T(40), 800, PRATA, { alinh: "left" });
     } else {
       let t = T(72); c.font = `italic 900 ${t}px ${MONT}`;
       while (c.measureText(v).width > T(230) && t > T(40)) { t -= 2; c.font = `italic 900 ${t}px ${MONT}`; }
-      textoArte(c, v, X(cx), Y(1176), t, 900, PRATA);
+      textoArte(c, v, X(cx), Y(1182), t, 900, PRATA);
     }
-    textoArte(c, rot, X(cx), Y(1234), T(27), 700, ROTULO, { sombra: false });
+    textoArte(c, rot, X(cx), Y(1237), T(26), 700, ROTULO, { sombra: false });
   });
   // data
-  textoArte(c, new Date(s.inicio).toLocaleDateString("pt-BR"), X(882), Y(1336), T(40), 800, PRATA, { sombra: false });
+  textoArte(c, new Date(s.inicio).toLocaleDateString("pt-BR"), X(825), Y(1340), T(40), 800, PRATA, { sombra: false });
 
   // recorde e cardio (quando tem): linhas curtas no canto de baixo, à esquerda da data
   const linhas = [];
@@ -1090,8 +1082,8 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
   }
   linhas.slice(0, 2).forEach((ln, i) => {
     let t = T(26); c.font = `italic 800 ${t}px ${MONT}`;
-    while (c.measureText(ln).width > T(590) && t > T(16)) { t -= 1; c.font = `italic 800 ${t}px ${MONT}`; }
-    textoArte(c, ln, X(40), Y(1336 - i * 46), t, 800, i === 0 && recordes.length ? VERDE : PRATA, { alinh: "left" });
+    while (c.measureText(ln).width > T(530) && t > T(16)) { t -= 1; c.font = `italic 800 ${t}px ${MONT}`; }
+    textoArte(c, ln, X(40), Y(1340 - i * 44), t, 800, i === 0 && recordes.length ? VERDE : PRATA, { alinh: "left" });
   });
   return { fx, fy, fw, fh };
 }
