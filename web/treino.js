@@ -933,15 +933,17 @@ function limitar(aj) {
 
 // ---------- arte "Treino concluído": fundo com o casal, moldura da foto e cartões em verde-limão ----------
 // posições em pixels da arte original (1088 × 1445); ARTE diz como ela entra em cada formato
-const ARTE = { post: {"s": 0.93426, "ox": 32, "oy": 0}, story: {"s": 0.99265, "ox": 0, "oy": 243} };
+const ARTE = { post: {"s": 0.93426, "ox": 32, "oy": 0}, story: {"s": 0.99265, "ox": 0, "oy": 286} };
 const MOLDURA = [[308, 207], [298, 221], [261, 504], [244, 685], [273, 699], [842, 698], [844, 696], [824, 512], [789, 233], [779, 210], [767, 197], [751, 188], [329, 188]];
+// moldura do story: as laterais da arte continuam subindo (mesma inclinação) até o espaço livre de cima
+const MOLDURA_ALTA = [[344, -90], [741, -90], [844, 697], [244, 686]];
 const BRILHO_XY = [203, 147];
 const MONT = "Montserrat, 'Barlow Condensed', sans-serif";
 const PRATA = [[0, "#ffffff"], [0.45, "#eceef0"], [0.55, "#a5aab0"], [1, "#e1e4e8"]];
 const VERDE = [[0, "#e1ff78"], [0.5, "#b5ff00"], [1, "#78c800"]];
 const ROTULO = [[0, "#d7dadc"], [1, "#afb4b9"]];
 const arte = {}, arteP = {};
-const carregarArte = () => Promise.all(["pub-post.jpg", "pub-story.jpg", "pub-brilho.png"].map((n) =>
+const carregarArte = () => Promise.all(["pub-post.jpg", "pub-story.jpg", "pub-brilho.png", "logo.png"].map((n) =>
   arteP[n] || (arteP[n] = carregarImagem(n).then((i) => (arte[n] = i), () => { delete arteP[n]; return null; }))));
 
 // texto em itálico pesado com degradê (prata ou verde), sombra e brilho opcional
@@ -997,25 +999,51 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
   const fundo = arte[story ? "pub-story.jpg" : "pub-post.jpg"];
   if (fundo) c.drawImage(fundo, 0, 0, W, H); else { c.fillStyle = "#050505"; c.fillRect(0, 0, W, H); }
 
-  // foto dentro da moldura (reta, só os cantos de cima são cortados pelas laterais inclinadas)
-  const pts = MOLDURA.map(([x, y]) => [X(x), Y(y)]);
+  // foto dentro da moldura (reta, só os cantos de cima são cortados pelas laterais inclinadas).
+  // No story a moldura sobe pelo espaço livre de cima e fica em pé.
+  const pts = story ? MOLDURA_ALTA.map(([x, y]) => [X(x), Y(y)]) : MOLDURA.map(([x, y]) => [X(x), Y(y)]);
   const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
   const fx = Math.min(...xs), fy = Math.min(...ys), fw = Math.max(...xs) - fx, fh = Math.max(...ys) - fy;
+  const caminho = () => {
+    c.beginPath();
+    if (!story) { pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); return; }
+    const [[ax, ay], [bx, by], [cx2, cy2], [dx, dy]] = pts, r = T(46);   // topo-esq, topo-dir, base-dir, base-esq
+    c.moveTo(dx, dy); c.arcTo(ax, ay, bx, by, r); c.arcTo(bx, by, cx2, cy2, r); c.lineTo(cx2, cy2); c.closePath();
+  };
+  if (story) {   // fundo escuro dentro da moldura alta (cobre o logo e a borda antiga da arte)
+    c.save(); caminho(); const gf = c.createLinearGradient(0, fy, 0, fy + fh);
+    gf.addColorStop(0, "#0b0d09"); gf.addColorStop(1, "#151a10"); c.fillStyle = gf; c.fill(); c.restore();
+  }
   if (img) {
-    c.save(); c.beginPath(); pts.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.closePath(); c.clip();
+    c.save(); caminho(); c.clip();
     const esc = Math.max(fw / img.width, fh / img.height) * (aj?.z || 1);
     const w = img.width * esc, hh = img.height * esc;
     c.drawImage(img, fx + (fw - w) / 2 + (aj?.dx || 0) * fw, fy + (fh - hh) / 2 + (aj?.dy || 0) * fh, w, hh);
     c.restore();
     // o brilho verde da moldura passa por cima da borda da foto
     const br = arte["pub-brilho.png"];
-    if (br) { c.save(); c.globalCompositeOperation = "lighten"; c.drawImage(br, X(BRILHO_XY[0]), Y(BRILHO_XY[1]), T(br.width), T(br.height)); c.restore(); }
+    if (br) {
+      c.save(); c.globalCompositeOperation = "lighten";
+      if (story) { c.beginPath(); c.rect(0, Y(260), W, H); c.clip(); }   // a borda de cima antiga fica de fora
+      c.drawImage(br, X(BRILHO_XY[0]), Y(BRILHO_XY[1]), T(br.width), T(br.height)); c.restore();
+    }
   } else if (previa) {
     const cx = fx + fw / 2, cy = fy + fh / 2;
     cameraArte(c, cx, cy - T(40), T(95));
-    textoArte(c, "TOQUE PARA ESCOLHER A FOTO", cx, cy + T(110), T(34), 800, PRATA, { sombra: false });
+    textoArte(c, "TOQUE PARA ESCOLHER", cx, cy + T(100), T(30), 800, PRATA, { sombra: false });
+    textoArte(c, "A FOTO DO TREINO", cx, cy + T(140), T(30), 800, PRATA, { sombra: false });
   }
 
+  if (story) {
+    // borda verde da parte nova da moldura e o logo em cima dela
+    c.save(); caminho(); c.strokeStyle = LIMA; c.lineWidth = T(5); c.shadowColor = "rgba(181,255,0,.9)"; c.shadowBlur = T(26);
+    c.stroke(); c.shadowBlur = T(8); c.stroke(); c.restore();
+    const lg = arte["logo.png"];
+    if (lg) {
+      const t = T(118), lx = (pts[0][0] + pts[1][0]) / 2 - t / 2, ly = fy - t * 0.62;
+      c.save(); c.shadowColor = "rgba(181,255,0,.75)"; c.shadowBlur = T(30); c.drawImage(lg, lx, ly, t, t); c.restore();
+    }
+  }
   // TREINO CONCLUÍDO
   textoArte(c, "TREINO CONCLUÍDO", X(592), Y(757), T(50), 800, PRATA, { sombra: false });
   // nome do treino
