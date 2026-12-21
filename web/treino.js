@@ -96,8 +96,9 @@ async function carregar(t) {
   // exercícios adicionados durante este treino (os guardados na ficha já podem ter vindo do servidor)
   const extras = (t.extras || []).filter((x) => !exs.some((e) => e.id === x.id));
   exs = exs.map((e) => ((t.extras || []).some((x) => x.id === e.id) ? { ...e, extra: true } : e)).concat(extras);
-  hist = histDoTreino(hist, exs);   // inclui os exercícios adicionados hoje
-  D = { sessaoId: t.sessaoId, s: { inicio: t.inicio }, exs, eqs, feitas: t.feitas, hist, urls, avisos: [], avisouAcima: {} };
+  const histTodo = hist || [];   // guarda tudo, para achar a carga de um exercício adicionado depois
+  hist = histDoTreino(histTodo, exs);   // inclui os exercícios adicionados hoje
+  D = { sessaoId: t.sessaoId, s: { inicio: t.inicio }, exs, eqs, feitas: t.feitas, hist, histTodo, urls, avisos: [], avisouAcima: {} };
   // imagens do movimento: chegam em segundo plano e entram na tela sem atrapalhar
   carregarMidia(exs.map((e) => e.nome)).then(() => preencherMidia()).catch(() => {});
 }
@@ -356,6 +357,7 @@ acoes.addConfirmar = () => {
   if (guardar) enfileirar({ tipo: "ins", tab: "exercicios", id: ex.id, dados: { id: ex.id, ficha_id: t.fichaId, ordem: D.exs.length, nome, tipo: ex.tipo, series: ex.series, reps: ex.reps, descanso_seg: ex.descanso_seg || 60 } });
   t.extras = [...(t.extras || []), ex]; salvarTreinoAtivo(t);
   D.exs.push(ex);
+  trazerCargaAnterior(ex);
   if (cardio && (min || val)) registrarCardio(ex, min, val);
   fecharFolha();
   desenharTreino();
@@ -363,6 +365,23 @@ acoes.addConfirmar = () => {
   setTimeout(() => document.getElementById(`ex-${i}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
   toast(guardar ? "Adicionado ao treino e à ficha" : "Adicionado ao treino");
 };
+
+// Exercício adicionado no meio do treino (avulso ou na ficha): procura pelo nome a última carga
+// que a pessoa já usou nele, em qualquer ficha, e traz para cá.
+function trazerCargaAnterior(ex) {
+  const k = normal(ex.nome || "");
+  const achados = (D.histTodo || []).filter((x) => x.exercicio_id !== ex.id && normal(x.exercicio_nome || "") === k);
+  if (achados.length) { D.hist = D.hist.concat(achados.map((x) => ({ ...x, exercicio_id: ex.id }))); return; }
+  if (!navigator.onLine) return;
+  // não estava no histórico carregado: pergunta ao banco
+  sb.rpc("ultima_carga", { p_nome: ex.nome }).then(({ data }) => {
+    const u = Array.isArray(data) ? data[0] : data;
+    if (!u || u.carga == null || D.hist.some((x) => x.exercicio_id === ex.id)) return;
+    D.hist.push({ id: "ant-" + ex.id, sessao_id: "anterior", exercicio_id: ex.id, exercicio_nome: ex.nome,
+      equipamento_opcao: 1, numero: 1, carga: u.carga, reps: u.reps, feita_em: u.feita_em });
+    desenharTreino();
+  }).catch(() => {});
+}
 
 function desenharTreino(rolar = false) {
   const t = treinoAtivo();
