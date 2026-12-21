@@ -933,16 +933,15 @@ function limitar(aj) {
 
 // ---------- arte "Treino concluído": fundo com o casal, moldura da foto e cartões em verde-limão ----------
 // posições em pixels da arte original (1088 × 1445); ARTE diz como ela entra em cada formato
-const ARTE = { post: {"s": 0.93426, "ox": 32, "oy": 0}, story: {"s": 0.99265, "ox": 0, "oy": 286} };
-const MOLDURA = [198, 194, 884, 716];   // retângulo da foto (x0, y0, x1, y1), cantos arredondados
-const TOPO_STORY = -90;                  // no story a moldura sobe até aqui (espaço livre de cima)
-const BRILHO_XY = [170, 167];
+// posições em pixels da arte original (1088 × 1445): ARTE diz como ela entra em cada formato;
+// moldura e brilho já vêm em pixels da imagem final (no story a moldura é mais alta, para a foto ficar em pé)
+const ARTE = { post: {"s": 0.93426, "ox": 32, "oy": 0, "moldura": [217, 181, 858, 669], "brilho": [189, 154]}, story: {"s": 0.99265, "ox": 0, "oy": 376, "moldura": [197, 289, 878, 1087], "brilho": [169, 262]} };
 const MONT = "Montserrat, 'Barlow Condensed', sans-serif";
 const PRATA = [[0, "#ffffff"], [0.6, "#f4f5f6"], [1, "#d9dcdf"]];
 const VERDE = [[0, "#e1ff78"], [0.5, "#b5ff00"], [1, "#78c800"]];
 const ROTULO = [[0, "#d7dadc"], [1, "#afb4b9"]];
 const arte = {}, arteP = {};
-const carregarArte = () => Promise.all(["pub-post.jpg", "pub-story.jpg", "pub-brilho.png", "logo.png"].map((n) =>
+const carregarArte = () => Promise.all(["pub-post.jpg", "pub-story.jpg", "pub-brilho-post.png", "pub-brilho-story.png"].map((n) =>
   arteP[n] || (arteP[n] = carregarImagem(n).then((i) => (arte[n] = i), () => { delete arteP[n]; return null; }))));
 
 // texto em itálico pesado com degradê (prata ou verde), sombra e brilho opcional
@@ -998,13 +997,10 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
   const fundo = arte[story ? "pub-story.jpg" : "pub-post.jpg"];
   if (fundo) c.drawImage(fundo, 0, 0, W, H); else { c.fillStyle = "#050505"; c.fillRect(0, 0, W, H); }
 
-  // foto dentro da moldura reta. No story a moldura sobe pelo espaço livre de cima e fica em pé.
-  const fx = X(MOLDURA[0]), fy = Y(story ? TOPO_STORY : MOLDURA[1]), fw = X(MOLDURA[2]) - fx, fh = Y(MOLDURA[3]) - fy;
+  // foto dentro da moldura reta, inteira (sem cantos cortados)
+  const [mx0, my0, mx1, my1] = A.moldura;
+  const fx = mx0, fy = my0, fw = mx1 - mx0, fh = my1 - my0;
   const caminho = () => roundRect(c, fx, fy, fw, fh, T(28));
-  if (story) {   // fundo escuro dentro da moldura alta (cobre o logo e a borda antiga da arte)
-    c.save(); caminho(); const gf = c.createLinearGradient(0, fy, 0, fy + fh);
-    gf.addColorStop(0, "#0b0d09"); gf.addColorStop(1, "#151a10"); c.fillStyle = gf; c.fill(); c.restore();
-  }
   if (img) {
     c.save(); caminho(); c.clip();
     const esc = Math.max(fw / img.width, fh / img.height) * (aj?.z || 1);
@@ -1012,12 +1008,8 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
     c.drawImage(img, fx + (fw - w) / 2 + (aj?.dx || 0) * fw, fy + (fh - hh) / 2 + (aj?.dy || 0) * fh, w, hh);
     c.restore();
     // o brilho verde da moldura passa por cima da borda da foto
-    const br = arte["pub-brilho.png"];
-    if (br) {
-      c.save(); c.globalCompositeOperation = "lighten";
-      if (story) { c.beginPath(); c.rect(0, Y(240), W, H); c.clip(); }   // a borda de cima antiga fica de fora
-      c.drawImage(br, X(BRILHO_XY[0]), Y(BRILHO_XY[1]), T(br.width), T(br.height)); c.restore();
-    }
+    const br = arte[story ? "pub-brilho-story.png" : "pub-brilho-post.png"];
+    if (br) { c.save(); c.globalCompositeOperation = "lighten"; c.drawImage(br, A.brilho[0], A.brilho[1]); c.restore(); }
   } else if (previa) {
     const cx = fx + fw / 2, cy = fy + fh / 2;
     cameraArte(c, cx, cy - T(40), T(95));
@@ -1025,16 +1017,6 @@ function pintarPublicacao(c, W, H, { s, ser, recordes }, img, aj, previa) {
     textoArte(c, "A FOTO DO TREINO", cx, cy + T(140), T(30), 800, PRATA, { sombra: false });
   }
 
-  if (story) {
-    // borda verde da parte nova da moldura e o logo em cima dela
-    c.save(); caminho(); c.strokeStyle = LIMA; c.lineWidth = T(5); c.shadowColor = "rgba(181,255,0,.9)"; c.shadowBlur = T(26);
-    c.stroke(); c.shadowBlur = T(8); c.stroke(); c.restore();
-    const lg = arte["logo.png"];
-    if (lg) {
-      const t = T(118), lx = fx + fw / 2 - t / 2, ly = fy - t * 0.62;
-      c.save(); c.shadowColor = "rgba(181,255,0,.75)"; c.shadowBlur = T(30); c.drawImage(lg, lx, ly, t, t); c.restore();
-    }
-  }
   // TREINO CONCLUÍDO
   const wT = textoArte(c, "TREINO ", X(388), Y(786), T(44), 800, PRATA, { alinh: "left", sombra: false });
   textoArte(c, "CONCLUÍDO", X(388) + wT, Y(786), T(44), 800, VERDE, { alinh: "left", sombra: false });
